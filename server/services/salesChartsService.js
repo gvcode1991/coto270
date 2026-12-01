@@ -146,7 +146,7 @@ function leerFuente(reporte) {
             if (!diario.has(fecha)) diario.set(fecha, new Map());
             agregarDepartamento(diario.get(fecha), { clave, codigo, nombre, venta: importe });
         }
-        if (ventas.length === duracion && Math.abs(ventaDiaria - venta) > 0.010001) throw error("La venta semanal no coincide con su detalle diario. Reimportá una revisión corregida del archivo.", 422);
+        if (ventas.length === duracion && Math.abs(ventaDiaria - venta) > 0.010001) throw error("La venta semanal no coincide con su detalle diario. El reporte guardado necesita revisión antes de utilizarlo.", 422);
     }
     if (!completo) advertencias.add("El reporte no tiene detalle diario completo. Su total semanal no se usa para calcular el mes.");
     if (duracion !== 7) advertencias.add("El reporte abarca " + duracion + " días; no se extrapolan importes para completar una semana.");

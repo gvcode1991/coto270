@@ -474,10 +474,10 @@ test("guardado informa un duplicado y luego un conflicto sin afirmar que sobresc
     await preparar(page);
     let conflicto = false;
     await page.route("**/api/reports", ruta => ruta.fulfill(conflicto
-        ? { status: 409, json: { mensaje: "El histórico no se modificó." } }
+        ? { status: 409, json: { mensaje: "Ya existe un reporte para ese período. El histórico no se modificó; cambiar el nombre no permite duplicarlo." } }
         : { json: { duplicado: true, mensaje: "Este reporte ya estaba guardado. Se conservó el original sin duplicarlo." } }));
     await page.goto("/#/carga");
-    await page.locator("#archivo").setInputFiles({ name: "Ventas.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: planillaPrueba() });
+    await page.locator("#archivo").setInputFiles({ name: "Ventas.ods", mimeType: "application/vnd.oasis.opendocument.spreadsheet", buffer: planillaConTotal() });
     await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
     await navegar(page, "Cargar ventas");
     await page.getByRole("button", { name: "Guardar reporte", exact: true }).click();
@@ -486,6 +486,7 @@ test("guardado informa un duplicado y luego un conflicto sin afirmar que sobresc
     await page.getByRole("button", { name: "Guardar reporte", exact: true }).click();
     await expect(page.locator(".storage-message.error")).toContainText("no se modificó");
     await expect(page.locator(".storage-message.success")).toHaveCount(0);
+    await expect(page.locator(".storage-message.error")).toContainText("cambiar el nombre no permite duplicarlo");
 });
 
 test("reportes permite abrir registros posteriores al numero 100", async ({ page }) => {

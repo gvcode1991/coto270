@@ -6,19 +6,21 @@ import { obtenerTipoUnidad } from "../../src/lib/products.js";
 
 export async function guardarReporte(datos, usuario) {
     const reporte = normalizarReporte(datos);
+    if (!reporte.periodo.inicio || !reporte.periodo.fin) throw errorDatos("El reporte necesita fechas de venta para identificar su semana o mes. Podés analizarlo localmente, pero no guardarlo sin período.");
+    const clavePeriodo = reporte.periodo.inicio + "/" + reporte.periodo.fin;
     const huellaContenido = huella(reporte);
     await Report.init();
     const existente = await buscarDuplicado(reporte, huellaContenido);
     if (existente) return resultadoDuplicado(existente);
     try {
         const guardado = await Report.create({
-            ...reporte, huellaContenido, versionFormato: 2,
+            ...reporte, clavePeriodo, huellaContenido, versionFormato: 2,
             autor: usuario ? { id: usuario.id, nombre: [usuario.nombre, usuario.apellido].filter(Boolean).join(" ") } : undefined
         });
         return { reporte: sinProductos(guardado), actualizado: false, duplicado: false };
     } catch (error) {
         if (error.code !== 11000) throw error;
-        // Los índices resuelven también dos cargas simultáneas del mismo contenido.
+        // La clave única del período protege también cargas simultáneas con datos distintos.
         const duplicado = await buscarDuplicado(reporte, huellaContenido);
         if (duplicado) return resultadoDuplicado(duplicado);
         throw conflicto();
@@ -37,7 +39,7 @@ async function buscarDuplicado(reporte, hash) {
         catch (error) { if (error.status !== 400) throw error; }
         if (igual) return sinProductos(anterior);
     }
-    if (await Report.exists({ ...periodo, nombreArchivo: reporte.nombreArchivo })) throw conflicto();
+    if (await Report.exists(periodo)) throw conflicto();
     return null;
 }
 
@@ -110,11 +112,11 @@ function huella(reporte) {
 }
 function resultadoDuplicado(reporte) { return { reporte, actualizado: false, duplicado: true }; }
 function sinProductos(reporte) {
-    const { productos, huellaContenido, ...resumen } = reporte.toObject ? reporte.toObject() : reporte;
+    const { productos, huellaContenido, clavePeriodo, ...resumen } = reporte.toObject ? reporte.toObject() : reporte;
     return resumen;
 }
 function conflicto() {
-    return Object.assign(new Error("Ya existe un reporte con ese nombre y período, pero con datos diferentes. El histórico no se modificó. Usá otro nombre para guardar una revisión independiente."), { status: 409 });
+    return Object.assign(new Error("Ya existe un reporte para ese período de fechas, pero con datos diferentes. Solo se permite un reporte por semana o mes. No se guardó otra copia ni se modificó el original; cambiar el nombre del archivo no permite duplicarlo."), { status: 409 });
 }
 function errorDatos(mensaje) { return Object.assign(new Error(mensaje), { status: 400 }); }
 function cadena(valor, campo, maximo, vacio = false) {
