@@ -14,7 +14,9 @@ Pulso de Ventas es software privado y propietario. Todos los derechos estan rese
 
 1. Abrir la app desde un servidor local, Express, Render o GitHub Pages.
 2. Seleccionar una planilla `.xlsx`, `.xls` u `.ods`.
-3. Presionar `Generar Ranking`.
+3. Presionar `Cargar reporte`.
+
+Desde 5.29.0, `Cargar ventas` también permite elegir `Reporte guardado` (admin y gerente con historial conectado). Incluye búsqueda por nombre y paginación de diez registros; al abrirlo utiliza los productos, cantidades, importes y ventas diarias del snapshot, sin necesitar la planilla original, consultar inventario, recalcular precios ni sumar otra carga. Habilita rankings, departamentos y filtros de fecha de la misma manera que un archivo local. No vuelve a guardarlo ni crea duplicados. Los reportes antiguos sin detalle diario mantienen sus totales originales, sin fechas inventadas. Los fallos de lectura se informan sin mostrar resultados anteriores y las respuestas tardías se descartan al cambiar de origen o salir de la pantalla.
 
 La pagina lee la primera hoja del archivo, detecta departamentos, separa `PLU` y `Producto`, suma `UNI/KG` y `Venta Total`, y muestra rankings con filtros, ordenamiento y paginacion. Cuando la planilla incluye fechas diarias, permite consultar la semana completa o elegir un dia especifico.
 

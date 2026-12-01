@@ -13,15 +13,17 @@ import { Sidebar } from "./components/Sidebar.js";
 import { ThemeToggle } from "./components/ThemeToggle.js";
 import { UploadSection } from "./components/UploadSection.js";
 import { obtenerProductos } from "./lib/excelParser.js";
+import { prepararReporteGuardado } from "./lib/savedReport.js";
 import { obtenerSesion } from "./lib/authApi.js";
 import { obtenerNegocio } from "./lib/businessApi.js";
 import { NEGOCIO_PREDETERMINADO, RUBROS } from "./lib/business.js";
 import { agruparProductosPorDto, compararProductosRanking, esGrupoTotal } from "./lib/products.js";
-import { consultarEstadoBackend, guardarReporteEnBackend } from "./lib/reportApi.js";
+import { consultarEstadoBackend, guardarReporteEnBackend, obtenerReporteGuardado } from "./lib/reportApi.js";
 import {
     esAdmin,
     puedeAnalizar,
     puedeGestionarBalances,
+    puedeVerReportes,
     puedeGuardarReportes
 } from "./lib/permissions.js";
 
@@ -36,6 +38,8 @@ export function PulsoApp() {
     const [menuAbierto, setMenuAbierto] = useState(false);
     const [fechaSeleccionada, setFechaSeleccionada] = useState("semana");
     const [nombreArchivo, setNombreArchivo] = useState("");
+    const [reporteGuardado, setReporteGuardado] = useState(null);
+    const [abriendoReporte, setAbriendoReporte] = useState(false);
     const [estadoBackend, setEstadoBackend] = useState({
         conectado: false,
         baseDeDatos: false,
@@ -107,16 +111,46 @@ export function PulsoApp() {
         return () => window.removeEventListener("hashchange", actualizarRuta);
     }, []);
 
+    useEffect(() => {
+        setAbriendoReporte(false);
+        return () => { lecturaActual.current++; };
+    }, [ruta.vista, usuario?.id, usuario?.rol]);
+
     const limpiarResultados = () => {
         setProductos([]);
         setFechaSeleccionada("semana");
         setNombreArchivo("");
+        setReporteGuardado(null);
         setMensajeGuardado(null);
         setMensaje({ texto: "", tipo: "" });
     };
 
+    const cancelarCarga = () => {
+        lecturaActual.current++;
+        setAbriendoReporte(false);
+        setMensaje({ texto: "", tipo: "" });
+    };
+
+    const cargarReporteGuardado = async id => {
+        if (!puedeVerReportes(usuario) || !estadoBackend.baseDeDatos) return;
+        const lectura = ++lecturaActual.current;
+        limpiarResultados(); setAbriendoReporte(true);
+        try {
+            const guardado = await obtenerReporteGuardado(id);
+            if (lectura !== lecturaActual.current) return;
+            const reporte = prepararReporteGuardado(guardado);
+            setProductos(reporte.productos.sort(compararProductosRanking));
+            setNombreArchivo(reporte.nombreArchivo);
+            setReporteGuardado({ id: reporte.id, nombreArchivo: reporte.nombreArchivo });
+            window.location.hash = "#/ranking";
+        } catch (error) {
+            if (lectura === lecturaActual.current) setMensaje({ texto: error.message, tipo: "error" });
+        } finally { if (lectura === lecturaActual.current) setAbriendoReporte(false); }
+    };
+
     const procesarArchivo = archivo => {
         const lectura = ++lecturaActual.current;
+        setAbriendoReporte(false);
         limpiarResultados();
 
         if (typeof XLSX === "undefined") {
@@ -128,7 +162,7 @@ export function PulsoApp() {
         }
 
         if (!archivo) {
-            setMensaje({ texto: "Seleccione un archivo antes de generar el ranking.", tipo: "error" });
+            setMensaje({ texto: "Seleccione un archivo antes de cargar el reporte.", tipo: "error" });
             return;
         }
 
@@ -228,13 +262,17 @@ export function PulsoApp() {
                 fechaSeleccionada,
                 setFechaSeleccionada,
                 procesarArchivo,
+                cargarReporteGuardado,
+                cancelarCarga,
+                abriendoReporte,
+                reporteGuardado,
                 mensaje,
                 estadoBackend,
                 guardandoReporte,
                 mensajeGuardado,
                 guardarReporte,
                 usuario,
-                setUsuario,
+                setUsuario: siguiente => { cancelarCarga(); limpiarResultados(); setUsuario(siguiente); },
                 negocio,
                 setNegocio,
                 cargandoNegocio,
@@ -260,6 +298,10 @@ function VistaActual({
     fechaSeleccionada,
     setFechaSeleccionada,
     procesarArchivo,
+    cargarReporteGuardado,
+    cancelarCarga,
+    abriendoReporte,
+    reporteGuardado,
     mensaje,
     estadoBackend,
     guardandoReporte,
@@ -343,9 +385,12 @@ function VistaActual({
         return h(
             React.Fragment,
             null,
-            h(UploadSection, { onGenerate: procesarArchivo, negocio }),
+            h(UploadSection, { onGenerate: procesarArchivo, negocio,
+                puedeAbrirGuardados: estadoBackend.baseDeDatos && puedeVerReportes(usuario),
+                onLoadSaved: cargarReporteGuardado, abriendo: abriendoReporte, onSourceChange: cancelarCarga }),
             h(Mensaje, { mensaje }),
-            productos.length > 0 &&
+            reporteGuardado && h("p", { className: "loaded-report-status", role: "status" }, "Reporte activo: " + reporteGuardado.nombreArchivo + " · Guardado en el historial"),
+            productos.length > 0 && !reporteGuardado &&
                 h(ReportStorage, {
                     estado: estadoBackend,
                     usuario,

@@ -148,7 +148,7 @@ test("inicia sesion y abre inventario desde el menu", async ({ page }) => {
     await page.getByLabel("Contraseña", { exact: true }).fill("Prueba123!");
     await expect(page.getByRole("button", { name: "Iniciar sesión", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Generar ranking" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cargar reporte" })).toBeVisible();
     await navegar(page, "Inventario");
     await expect(page.locator(".catalog-table tbody tr")).toHaveCount(10);
     expect(errores).toEqual([]);
@@ -478,7 +478,7 @@ test("guardado informa un duplicado y luego un conflicto sin afirmar que sobresc
         : { json: { duplicado: true, mensaje: "Este reporte ya estaba guardado. Se conservó el original sin duplicarlo." } }));
     await page.goto("/#/carga");
     await page.locator("#archivo").setInputFiles({ name: "Ventas.ods", mimeType: "application/vnd.oasis.opendocument.spreadsheet", buffer: planillaConTotal() });
-    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
     await navegar(page, "Cargar ventas");
     await page.getByRole("button", { name: "Guardar reporte", exact: true }).click();
     await expect(page.locator(".storage-message.success")).toContainText("sin duplicarlo");
@@ -513,12 +513,12 @@ test("ODS con detalle y total semanal no duplica ventas y la siguiente carga ree
     await page.goto("/#/carga");
     await page.waitForFunction(() => Boolean(window.XLSX));
     await page.locator("#archivo").setInputFiles({ name: "semanal.ods", mimeType: "application/vnd.oasis.opendocument.spreadsheet", buffer: planillaConTotal() });
-    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
     await expect(page.locator(".summary-table tbody tr").nth(0)).toContainText("700,00");
     await expect(page.locator(".summary-table tbody tr").nth(1)).toContainText("1.400,00");
     await navegar(page, "Cargar ventas");
     await page.locator("#archivo").setInputFiles({ name: "siguiente.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: planillaPrueba() });
-    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
     await expect(page.locator(".summary-table tbody tr").nth(0)).toContainText("2.500,00");
     await expect(page.locator(".summary-table tbody tr").nth(1)).toContainText("6.000,00");
 });
@@ -536,9 +536,9 @@ test("una lectura anterior lenta no reemplaza la ultima planilla generada", asyn
     await page.goto("/#/carga");
     await page.waitForFunction(() => Boolean(window.XLSX));
     await page.locator("#archivo").setInputFiles({ name: "anterior.ods", mimeType: "application/vnd.oasis.opendocument.spreadsheet", buffer: planillaConTotal() });
-    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
     await page.locator("#archivo").setInputFiles({ name: "ultima.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: planillaPrueba() });
-    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
     await expect(page.locator(".summary-table tbody tr").nth(0)).toContainText("2.500,00");
     await page.waitForTimeout(3200);
     await expect(page.locator(".summary-table tbody tr").nth(0)).toContainText("2.500,00");
@@ -573,7 +573,7 @@ test("ODS real de referencia coincide con sus totales y no se mezcla con histori
         name: basename(process.env.PULSO_ODS_FIXTURE), mimeType: "application/vnd.oasis.opendocument.spreadsheet",
         buffer: contenido
     });
-    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
     const totales = page.locator(".summary-table tbody tr");
     for (const [indice, medida] of ["uni", "kg"].entries()) {
         await expect(totales.nth(indice).locator("td").nth(1)).toHaveText(formatearUniKgPorTipo(medida, esperados[medida].uniKg));
@@ -597,7 +597,7 @@ test("carga Excel, muestra ranking y graficos y navega con el menu movil", async
     await page.goto("/#/carga");
     await page.waitForFunction(() => Boolean(window.XLSX));
     await page.locator("#archivo").setInputFiles({ name: "prueba.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: planillaPrueba() });
-    await page.getByRole("button", { name: "Generar ranking" }).click();
+    await page.getByRole("button", { name: "Cargar reporte" }).click();
     await expect(page.getByRole("heading", { name: "Ranking de productos", exact: true })).toBeVisible();
     await expect(page.locator("tbody").filter({ hasText: "PAN COTO" }).first()).toContainText("2.500");
     if (await page.locator("#menuToggle").isVisible()) await page.getByRole("button", { name: "Abrir menú", exact: true }).click();
@@ -616,6 +616,87 @@ test("carga Excel, muestra ranking y graficos y navega con el menu movil", async
     await expect(page.locator(".department-bar-row").first()).toContainText("6.000");
     expect(errores).toEqual([]);
     await page.screenshot({ path: test.info().outputPath("graficos.png"), fullPage: true, scale: "css" });
+});
+
+test("cargar ventas abre un reporte paginado y buscado sin archivo, conserva fechas y no vuelve a guardarlo", async ({ page }) => {
+    const { errores } = await preparar(page, "gerente");
+    const fuente = { ...reportesGraficos()[0], nombreArchivo: "Reporte 100", productos: [
+        { PLU: "00100", Producto: "PAN GUARDADO 1 UNI", DTO: "25", Departamento: "PANADERIA", UnidadMedida: "uni", UniKg: 7, VentaTotal: 700,
+            VentasPorFecha: Object.fromEntries(["2026-11-23", "2026-11-24"].map((fecha, i) => [fecha, { fecha, etiqueta: fecha, UniKg: i ? 5 : 2, VentaTotal: i ? 500 : 200 }])) }
+    ] };
+    const guardados = [];
+    page.on("request", r => { if (r.method() === "POST" && new URL(r.url()).pathname === "/api/reports") guardados.push(r); });
+    await page.route("**/api/reports/100", ruta => ruta.fulfill({ json: { reporte: fuente } }));
+    await page.goto("/#/carga");
+    await page.getByRole("button", { name: "Reporte guardado", exact: true }).click();
+    await expect(page.getByRole("combobox", { name: "Reporte guardado", exact: true }).locator("option")).toHaveCount(10);
+    await page.getByRole("button", { name: "11", exact: true }).click();
+    await expect(page.getByRole("combobox", { name: "Reporte guardado", exact: true }).locator("option")).toHaveCount(5);
+    await page.getByLabel("Buscar reporte guardado").fill("Reporte 100");
+    await page.locator(".saved-report-search").getByRole("button", { name: "Buscar", exact: true }).click();
+    await expect(page.getByRole("combobox", { name: "Reporte guardado", exact: true }).locator("option")).toHaveCount(1);
+    await page.screenshot({ path: test.info().outputPath("cargar-guardado.png"), fullPage: true, scale: "css" });
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Ranking de productos", exact: true })).toBeVisible();
+    await expect(page.locator(".ranking-table table:not(.summary-table) tbody")).toContainText("PAN GUARDADO");
+    await expect(page.locator(".ranking-table table:not(.summary-table) tbody")).toContainText("700,00");
+    await page.getByLabel("Elegir fecha de ventas").selectOption("2026-11-23");
+    await expect(page.locator(".ranking-table table:not(.summary-table) tbody")).toContainText("200,00");
+    await navegar(page, "Cargar ventas");
+    await expect(page.getByRole("status").filter({ hasText: "Reporte activo:" })).toContainText("Reporte 100");
+    await expect(page.getByRole("button", { name: "Guardar reporte", exact: true })).toHaveCount(0);
+    expect(guardados).toHaveLength(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errores).toEqual([]);
+});
+
+test("cargar guardado permite reintentar listado y detalle fallidos sin mostrar datos anteriores", async ({ page }) => {
+    const { errores } = await preparar(page);
+    let falloListado = true, falloDetalle = true;
+    await page.route("**/api/reports?**", ruta => falloListado ? ruta.fulfill({ status: 503, json: { mensaje: "Historial temporalmente no disponible." } }) : ruta.fallback());
+    await page.route("**/api/reports/0", ruta => ruta.fulfill(falloDetalle ? { status: 404, json: { mensaje: "El reporte ya no existe." } } : { json: { reporte: { _id: "0", nombreArchivo: "Guardado", productos: [{ PLU: "1", Producto: "PAN GUARDADO 1 UNI", UniKg: 1, VentaTotal: 300 }] } } }));
+    await page.goto("/#/carga");
+    await page.getByRole("button", { name: "Reporte guardado", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Historial temporalmente");
+    falloListado = false;
+    await page.getByRole("button", { name: "Reintentar historial" }).click();
+    await expect(page.getByRole("button", { name: "Cargar reporte", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
+    await expect(page.locator("#mensaje")).toContainText("El reporte ya no existe");
+    await expect(page).toHaveURL(/#\/carga$/);
+    falloDetalle = false;
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
+    await expect(page.locator(".ranking-table table:not(.summary-table) tbody")).toContainText("300,00");
+    expect(errores).toEqual([]);
+});
+
+test("una apertura guardada lenta no reemplaza la nueva carga local y los roles sin lectura no ven el selector", async ({ page }) => {
+    const { errores } = await preparar(page);
+    let liberar, iniciada;
+    const pendiente = new Promise(resolve => { liberar = resolve; });
+    const solicitud = new Promise(resolve => { iniciada = resolve; });
+    await page.route("**/api/reports/0", async ruta => {
+        iniciada(); await pendiente;
+        await ruta.fulfill({ json: { reporte: { _id: "0", nombreArchivo: "Lento", productos: [{ PLU: "999", Producto: "NO MOSTRAR 1 UNI", UniKg: 999, VentaTotal: 999999 }] } } });
+    });
+    await page.goto("/#/carga");
+    await page.getByRole("button", { name: "Reporte guardado", exact: true }).click();
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
+    await solicitud;
+    await page.getByRole("button", { name: "Archivo local", exact: true }).click();
+    await page.locator("#archivo").setInputFiles({ name: "local.xlsx", buffer: planillaPrueba(), mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
+    await expect(page.locator(".ranking-table table:not(.summary-table) tbody")).toContainText("PAN COTO");
+    const completada = page.waitForResponse("**/api/reports/0"); liberar(); await completada;
+    await navegar(page, "Cargar ventas");
+    await expect(page.getByRole("button", { name: "Guardar reporte", exact: true })).toBeVisible();
+    await navegar(page, "Ranking de productos");
+    await expect(page.locator(".ranking-table table:not(.summary-table) tbody")).not.toContainText("NO MOSTRAR");
+    expect(errores).toEqual([]);
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: { id: "operador", rol: "operador" } } }));
+    await page.goto("/#/carga"); await page.reload();
+    await expect(page.getByRole("button", { name: "Cargar reporte", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reporte guardado", exact: true })).toHaveCount(0);
 });
 
 function reportesGraficos() {
@@ -733,10 +814,10 @@ test("GitHub Pages carga desde subcarpeta sin publicar codigo interno", async ({
     await page.goto("/coto270/#/cuenta");
     await expect(page.getByRole("heading", { name: "Iniciar sesión", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Analizar archivo local", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Generar ranking" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cargar reporte" })).toBeVisible();
     await page.waitForFunction(() => Boolean(window.XLSX));
     await page.locator("#archivo").setInputFiles({ name: "prueba.ods", mimeType: "application/vnd.oasis.opendocument.spreadsheet", buffer: planillaPrueba("ods") });
-    await page.getByRole("button", { name: "Generar ranking" }).click();
+    await page.getByRole("button", { name: "Cargar reporte" }).click();
     await expect(page.getByRole("heading", { name: "Ranking de productos", exact: true })).toBeVisible();
     const privado = await request.get("/coto270/server/app.js");
     expect(privado.status()).toBe(404);

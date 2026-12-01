@@ -1526,6 +1526,20 @@ tr:nth-child(even) {
 
 .sales-charts-page { min-width: 0; }
 .sales-charts-page .page-heading h1 { font-size: 28px; }
+.saved-report-picker { display: grid; gap: 16px; min-width: 0; }
+.saved-report-picker label { display: grid; gap: 8px; min-width: 0; }
+.saved-report-picker input, .saved-report-picker select { width: 100%; min-width: 0; padding: 12px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.saved-report-search { display: flex; align-items: end; gap: 12px; }
+.saved-report-search label { flex: 1; }
+.saved-report-search button { width: auto; margin: 0; }
+.saved-report-picker > button { justify-self: start; width: auto; min-width: 180px; }
+.upload-panel > .comparison-tabs { flex-wrap: wrap; margin-top: 0; }
+.loaded-report-status { margin: 16px auto; max-width: 760px; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 768px) {
+  .saved-report-search { flex-direction: column; align-items: stretch; }
+  .saved-report-picker > button { width: 100%; }
+}
+
 .sales-charts-page > .comparison-tabs { flex-wrap: wrap; }
 .sales-controls { display: flex; flex-wrap: wrap; gap: 16px; margin: 18px 0; }
 .sales-controls label { flex: 1 1 240px; display: grid; gap: 6px; min-width: 0; margin: 0; font-size: 13px; color: var(--muted); }
