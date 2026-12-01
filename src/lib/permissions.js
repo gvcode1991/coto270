@@ -24,6 +24,9 @@ export function puedeAnalizar(usuario) {
     return tienePermiso(usuario, "analisis:ver");
 }
 
+export function puedeVerVencimientos(usuario) { return tienePermiso(usuario, "vencimientos:ver"); }
+export function puedeGestionarVencimientos(usuario) { return tienePermiso(usuario, "vencimientos:gestionar"); }
+
 export function etiquetaRol(rol) {
     const etiquetas = {
         admin: "Administrador",

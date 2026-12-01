@@ -4,7 +4,8 @@ import {
     puedeAnalizar,
     puedeGestionarBalances,
     puedeVerReportes,
-    puedeVerUsuarios
+    puedeVerUsuarios,
+    puedeVerVencimientos
 } from "../lib/permissions.js";
 
 const h = React.createElement;
@@ -95,6 +96,7 @@ export function Sidebar({ grupos, ruta, usuario, negocio, modoLocal = false, men
                 "Inventario"
             ),
             esAdmin(usuario) && h(MenuLink, { href: "#/negocio", activo: ruta.vista === "negocio", onClick: navegar }, "Tu negocio"),
+            puedeVerVencimientos(usuario) && h(MenuLink, { href: "#/vencimientos", activo: ruta.vista === "vencimientos", onClick: navegar }, "Control de vencimientos"),
             h(
                 MenuLink,
                 { href: "#/cuenta", activo: ruta.vista === "cuenta", onClick: navegar },

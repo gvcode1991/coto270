@@ -12,6 +12,7 @@ import { ReportsPage } from "./components/ReportsPage.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { ThemeToggle } from "./components/ThemeToggle.js";
 import { UploadSection } from "./components/UploadSection.js";
+import { ExpiryPage } from "./components/ExpiryPage.js";
 import { obtenerProductos } from "./lib/excelParser.js";
 import { prepararReporteGuardado } from "./lib/savedReport.js";
 import { obtenerSesion } from "./lib/authApi.js";
@@ -368,6 +369,8 @@ function VistaActual({
         });
     }
 
+    if (ruta.vista === "vencimientos") return h(ExpiryPage, { usuario, backendDisponible: estadoBackend.baseDeDatos });
+
     if (ruta.vista === "inventario" || ruta.vista === "catalogo") {
         if (!esAdmin(usuario)) {
             return h("section", { className: "empty-view" },
@@ -525,6 +528,7 @@ function obtenerRutaActual() {
         "graficos",
         "dto",
         "balance",
+        "vencimientos",
         "inventario",
         "negocio",
         "catalogo",
