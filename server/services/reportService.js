@@ -4,6 +4,7 @@ import { Report } from "../models/Report.js";
 import { paginar } from "../lib/pagination.js";
 import { obtenerTipoUnidad } from "../../src/lib/products.js";
 import { soloUltimoReporte } from "../../src/lib/permissions.js";
+import { seleccionarReporteCercano } from "../lib/reportPriority.js";
 
 export async function guardarReporte(datos, usuario) {
     const reporte = normalizarReporte(datos);
@@ -47,7 +48,7 @@ async function buscarDuplicado(reporte, hash) {
 export async function listarReportes(parametros = {}, usuario) {
     const filtro = {};
     if (soloUltimoReporte(usuario)) {
-        const ultimo = await ultimoReporte();
+        const ultimo = await reporteCercano();
         if (!ultimo) return { reportes: [], paginacion: { pagina: 1, limite: 10, total: 0, totalPaginas: 1 } };
         filtro._id = ultimo._id;
     }
@@ -70,15 +71,18 @@ export async function listarReportes(parametros = {}, usuario) {
 export async function obtenerReporte(id, usuario) {
     if (!mongoose.isObjectIdOrHexString(id)) throw errorDatos("El identificador del reporte no es válido.");
     if (soloUltimoReporte(usuario)) {
-        const ultimo = await ultimoReporte();
+        const ultimo = await reporteCercano();
         if (!ultimo || String(ultimo._id).toLowerCase() !== id.toLowerCase()) {
-            throw Object.assign(new Error("Solo podés consultar el último reporte guardado. Actualizá la selección del historial."), { status: 403 });
+            throw Object.assign(new Error("Solo podés consultar el reporte cuyo período esté más cerca de hoy. Actualizá la selección del historial."), { status: 403 });
         }
     }
     return Report.findById(id).select("-huellaContenido");
 }
 
-function ultimoReporte() { return Report.findOne({}).sort({ createdAt: -1, _id: -1 }).select("_id").lean(); }
+async function reporteCercano() {
+    // Solo se leen fechas e identificadores; nunca se cargan productos para elegir el período.
+    return seleccionarReporteCercano(await Report.find({}).select("_id periodo createdAt").lean());
+}
 
 export function normalizarReporte(datos) {
     if (!Array.isArray(datos?.productos) || !datos.productos.length) throw errorDatos("El reporte no contiene productos válidos.");

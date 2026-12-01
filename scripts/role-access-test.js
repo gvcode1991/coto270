@@ -11,6 +11,7 @@ import { listarReportes, obtenerReporte } from "../server/services/reportService
 import { reportRoutes } from "../server/routes/reportRoutes.js";
 import { ROLES, tienePermiso } from "../src/lib/roles.js";
 import { migrarSeguridadUsuarios } from "../server/services/securityMigration.js";
+import { seleccionarReporteCercano, hoyReportes } from "../server/lib/reportPriority.js";
 
 const ID1 = "507f1f77bcf86cd799439011", ID2 = "507f1f77bcf86cd799439012";
 
@@ -75,21 +76,48 @@ test("no se permite otro admin ni rechazar, desactivar o degradar al administrad
     await assert.rejects(actualizarRolUsuario({ usuarioId: ID2, rol: "referente", administrador: { id: ID1, rol: "jefe" } }), { status: 403 });
 });
 
-test("linea solo obtiene el ultimo guardado: no otro por id, ni por filtros manipulados", async t => {
+test("linea solo obtiene el periodo cercano a hoy: no otro por id ni mediante filtros manipulados", async t => {
     const linea = { rol: "personal_linea" };
-    t.mock.method(Report, "findOne", filtro => {
-        assert.deepEqual(filtro, {});
-        const q = { sort(orden) { assert.deepEqual(orden, { createdAt: -1, _id: -1 }); return q; }, select() { return q; }, lean: async () => ({ _id: ID2 }) }; return q;
-    });
     const detalle = t.mock.method(Report, "findById", id => ({ select: async () => ({ _id: id }) }));
-    await assert.rejects(obtenerReporte(ID1, linea), { status: 403 }); assert.equal(detalle.mock.callCount(), 0);
-    assert.equal((await obtenerReporte(ID2, linea))._id, ID2);
     t.mock.method(Report, "countDocuments", async filtro => { assert.equal(filtro._id, ID2); return 0; });
     t.mock.method(Report, "find", () => {
-        const q = { sort() { return q; }, select() { return q; }, skip() { return q; }, limit() { return q; }, then(resolve, reject) { return Promise.resolve([]).then(resolve, reject); } }; return q;
+        const q = { sort() { return q; }, select() { return q; }, skip() { return q; }, limit() { return q; },
+            lean: async () => [
+                { _id: ID1, periodo: { inicio: "2000-01-01", fin: "2000-01-07" }, createdAt: "2099-01-01" },
+                { _id: ID2, periodo: { inicio: hoyReportes(), fin: hoyReportes() }, createdAt: "2000-01-01" }
+            ], then(resolve, reject) { return Promise.resolve([]).then(resolve, reject); } }; return q;
     });
+    await assert.rejects(obtenerReporte(ID1, linea), { status: 403 }); assert.equal(detalle.mock.callCount(), 0);
+    assert.equal((await obtenerReporte(ID2, linea))._id, ID2);
     await listarReportes({ pagina: 99, busqueda: "viejo", desde: "2020-01-01", hasta: "2020-12-31" }, linea);
     for (const rol of ["referente", "postulante", "jefe", "admin"]) assert.equal((await obtenerReporte(ID1, { rol }))._id, ID1);
+});
+
+test("prioridad por periodo no por subida: contiene hoy primero y semana cerrada antes que un futuro equidistante", () => {
+    const reporte = (id, inicio, fin, createdAt = "2026-12-01") => ({ _id: id, periodo: { inicio, fin }, createdAt });
+    const antiguo = reporte("antiguo", "2020-01-01", "2020-01-07", "2099-01-01");
+    const actual = reporte("actual", "2026-11-30", "2026-12-06", "2026-11-01");
+    const copia = structuredClone(actual);
+    assert.equal(seleccionarReporteCercano([antiguo, actual], "2026-12-01")._id, "actual");
+    const pasado = reporte("pasado", "2026-11-23", "2026-11-29");
+    const futuro = reporte("futuro", "2026-12-03", "2026-12-09");
+    assert.equal(seleccionarReporteCercano([futuro, pasado], "2026-12-01")._id, "pasado");
+    assert.equal(seleccionarReporteCercano([antiguo, futuro], "2026-12-01")._id, "futuro");
+    const mensual = reporte("mes", "2026-12-01", "2026-12-31");
+    assert.equal(seleccionarReporteCercano([mensual, actual], "2026-12-01")._id, "actual");
+    assert.deepEqual(actual, copia);
+});
+
+test("prioridad ignora fechas invalidas o ausentes y usa guardado solo como ultimo desempate", () => {
+    const a = { _id: ID1, periodo: { inicio: "2026-12-01", fin: "2026-12-07" }, createdAt: "2026-12-08" };
+    const b = { ...a, _id: ID2, createdAt: "2026-12-09" };
+    const invalidos = [{ _id: "sin-fecha" }, { periodo: { inicio: "2026-02-30", fin: "2026-03-01" } }, { periodo: { inicio: "2026-12-07", fin: "2026-12-01" } }];
+    assert.equal(seleccionarReporteCercano(invalidos, "2026-12-01"), null);
+    assert.equal(seleccionarReporteCercano([...invalidos, a, b], "2026-12-01")._id, ID2);
+    assert.equal(seleccionarReporteCercano([a, { ...b, createdAt: a.createdAt }], "2026-12-01")._id, ID2);
+    assert.equal(hoyReportes(new Date("2026-12-01T02:59:00Z")), "2026-11-30");
+    assert.equal(hoyReportes(new Date("2026-12-01T03:00:00Z")), "2026-12-01");
+    assert.throws(() => seleccionarReporteCercano([], "2026-02-30"));
 });
 
 test("linea no accede a comparaciones ni graficos por rutas directas", () => {

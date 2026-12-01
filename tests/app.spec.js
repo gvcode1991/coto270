@@ -700,7 +700,7 @@ test("una apertura guardada lenta no reemplaza la nueva carga local y los roles 
     await expect(page.getByRole("button", { name: "Reporte guardado", exact: true })).toHaveCount(0);
 });
 
-test("historial de linea carga solo ultimo guardado y muestra ventas por departamento sin archivo local", async ({ page }) => {
+test("historial de linea carga solo el periodo cercano y muestra ventas por departamento sin archivo local", async ({ page }) => {
     const { errores } = await preparar(page, "personal_linea");
     const reporte = { _id: "104", nombreArchivo: "Ultimo reporte", productos: [
         { PLU: "001", Producto: "PAN ULTIMO 1 UNI", DTO: "25", Departamento: "PANADERIA", UniKg: 2, VentaTotal: 900,
@@ -711,7 +711,7 @@ test("historial de linea carga solo ultimo guardado y muestra ventas por departa
     ] };
     await page.route("**/api/reports/104", ruta => ruta.fulfill({ json: { reporte } }));
     await page.goto("/#/historial");
-    await expect(page.getByRole("combobox", { name: "Último reporte guardado", exact: true }).locator("option")).toHaveCount(1);
+    await expect(page.getByRole("combobox", { name: "Reporte más cercano a hoy", exact: true }).locator("option")).toHaveCount(1);
     await expect(page.getByLabel("Buscar reporte guardado")).toHaveCount(0);
     await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
     await expect(page.locator(".history-departments tbody")).toContainText("PANADERIA");

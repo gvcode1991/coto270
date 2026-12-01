@@ -22,13 +22,15 @@ Desde 5.31.0, `Historial de ventas` reemplaza la sección de ranking de producto
 
 | Rol | Acceso |
 | --- | --- |
-| Personal de línea | Vencimientos, historial de ventas y ventas por departamento; solo el último reporte guardado. |
+| Personal de línea | Vencimientos, historial de ventas y ventas por departamento; solo el reporte guardado con período más cercano a hoy. |
 | Referente | Lo anterior, gráficos, reportes guardados y carga de reportes de cualquier período. |
 | Postulante | Lo anterior, balance e inventario. |
 | Jefe | Acceso operativo completo, incluida configuración del negocio e importación de vencimientos; sin administración de usuarios ni actividad global. |
 | Admin | Todo; solo puede existir uno. |
 
-`Último` significa el documento guardado más recientemente por `createdAt`, con `_id` como desempate, no el período más nuevo. Para personal de línea, el listado se limita en servidor antes de aplicar filtros y el detalle rechaza cualquier otro identificador. No puede cargar archivos locales, guardar reportes, comparar períodos ni usar gráficos mediante rutas directas. Cada rol mantiene el acceso a su propia cuenta. El modo local anónimo sin MongoDB sigue sin acceso al historial persistente.
+Desde 5.32.0, para personal de línea tiene prioridad el período de ventas más cercano al día actual de Buenos Aires, no el archivo subido último. Primero un período que contenga hoy; si ninguno lo contiene, la menor distancia entre hoy y el inicio/fin del período. Ante distancias iguales se prefiere un período no futuro y luego el fin más cercano, el inicio más reciente, la fecha de guardado y el identificador. Si una semana y un mes incluyen hoy, se prefiere el que cierre más cerca de hoy. Se excluyen fechas ausentes, imposibles o invertidas, sin inventar un período a partir de la carga. Solo se leen metadatos para elegir; no se cargan ni se suman productos de otros reportes.
+
+El listado de personal de línea se limita en servidor antes de aplicar filtros y el detalle rechaza cualquier otro identificador. No puede cargar archivos locales, guardar reportes, comparar períodos ni usar gráficos mediante rutas directas. Los demás roles conservan sus permisos y acceso a los períodos anteriores. Cada rol mantiene el acceso a su propia cuenta. El modo local anónimo sin MongoDB sigue sin acceso al historial persistente.
 
 La migración de inicio conserva IDs, contraseñas, correos, ventas, balances e inventario: `operador` pasa a `personal_linea`, `gerente` a `jefe` y `referente` mantiene su nombre con los permisos nuevos. Si existen varios admins, conserva el activo/aprobado más antiguo (o el más antiguo si ninguno está activo/aprobado) y convierte los demás en jefe. No reactiva un administrador que ya estaba desactivado. Si no existe admin, recupera uno desde las cuentas existentes siguiendo ese orden. Se cierran las sesiones de cuentas cuyo rol cambia. No se eliminan usuarios.
 
@@ -131,7 +133,7 @@ Los listados de inventario, balances y reportes aceptan `pagina` y `limite` (10 
 - `PATCH /api/auth/me`: edita nombre, apellido, legajo y correo de la cuenta autenticada. Cambiar el correo exige contraseña actual; no modifica rol ni aprobación.
 - `GET /api/business`: identidad del negocio o valores predeterminados compatibles (lectura pública).
 - `PUT /api/business`: guarda nombre y rubro (admin y jefe autenticados).
-- `GET /api/reports`: listado paginado con `historial:ver`; personal de línea solo recibe el último guardado, incluso al modificar filtros o página. Admite `busqueda`, `desde` y `hasta`.
+- `GET /api/reports`: listado paginado con `historial:ver`; personal de línea solo recibe el período más cercano a hoy, incluso al modificar filtros o página. Admite `busqueda`, `desde` y `hasta`.
 - `GET /api/reports/compare?base=ID&comparado=ID`: compara dos snapshots guardados; exige sesión y permiso `reportes:ver`, sin escribir datos.
 - `GET /api/reports/weekly-sales?reporte=ID&base=ID`: ventas en pesos por departamento; base anterior opcional, solo lectura con permiso `graficos:ver`.
 - `GET /api/reports/monthly-sales?mes=AAAA-MM&reportes=ID,ID`: ventas diarias y semanales del mes; omitir `reportes` incluye las fuentes válidas, enviarlo vacío no incluye ninguna. Informa superposiciones sin sumarlas; solo lectura con permiso `graficos:ver`.
