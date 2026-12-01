@@ -32,6 +32,7 @@ const reportSchema = new mongoose.Schema(
     {
         nombreArchivo: { type: String, required: true, trim: true },
         huellaContenido: { type: String },
+        clavePeriodo: { type: String, select: false },
         versionFormato: { type: Number },
         autor: { id: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, nombre: { type: String } },
         periodo: {
@@ -67,6 +68,8 @@ reportSchema.index(
 );
 reportSchema.index({ "productos.PLU": 1 });
 reportSchema.index({ huellaContenido: 1 }, { unique: true, sparse: true });
+// Solo los nuevos guardados llevan clave; no se modifican ni eliminan históricos.
+reportSchema.index({ clavePeriodo: 1 }, { unique: true, sparse: true });
 reportSchema.index({ "productos.DTO": 1 });
 
 export const Report = mongoose.model("Report", reportSchema);

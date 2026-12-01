@@ -20,7 +20,7 @@ La pagina lee la primera hoja del archivo, detecta departamentos, separa `PLU` y
 
 Desde 5.26.0 el lector usa SheetJS 0.20.3 de su distribución oficial, fijada con integridad en `pnpm-lock.yaml`, para conservar correctamente las posiciones de celdas ODS vacías repetidas. La carga usa las columnas de unidades y Venta PVP identificadas; si hay detalle diario no vuelve a sumar el Total semanal. Se preservan ceros, importes negativos y precisión original sin deducir precios del nombre del producto. Las reglas vigentes de clasificación UNI/KG no se modifican.
 
-Cada generación reemplaza el resultado anterior y descarta respuestas de lecturas antiguas que terminen tarde; no suma datos del historial. Los reportes guardados previamente no se recalculan automáticamente: si se guardó uno con una lectura incorrecta, debe reimportarse como una revisión independiente (otro nombre de archivo) y evitar usar el anterior para comparar semanas.
+Cada generación reemplaza el resultado anterior y descarta respuestas de lecturas antiguas que terminen tarde; no suma datos del historial. Los reportes guardados previamente no se recalculan automáticamente. Un reporte incorrecto requiere revisión administrativa antes de usarlo en comparaciones; renombrarlo ya no permite guardar otra versión del mismo período.
 
 `scripts/excel-parser-test.js` verifica celdas repetidas, totales diarios/semanales, encabezados PVP y aislamiento entre cargas con datos ficticios. La prueba de interfaz del ODS privado de referencia solo se activa al proporcionar explícitamente `PULSO_ODS_FIXTURE`; no incluye ni publica la planilla del negocio en el repositorio.
 
@@ -82,7 +82,9 @@ El archivo `render.yaml` prepara un Web Service que publica React y Express bajo
 
 Las cookies se configuran como seguras en Render y las credenciales de MongoDB no se guardan en Git.
 
-Cuando MongoDB está conectado aparece el botón `Guardar reporte`. Desde 5.24.0 el guardado conserva el histórico: una carga idéntica devuelve el reporte original, incluso con otro nombre o distinto orden de filas. El mismo nombre y período con datos diferentes devuelve conflicto sin sobrescribir. Para guardar una revisión distinta hay que renombrar el archivo.
+Cuando MongoDB está conectado aparece el botón `Guardar reporte`. Desde 5.28.0 solo se permite un reporte por período de fechas (inicio y fin), sea semanal o mensual, independientemente del nombre del archivo. Una carga idéntica devuelve el original; el mismo período con datos diferentes responde 409 sin guardar otra copia ni sobrescribir. Otro período puede guardarse normalmente. No se bloquean todas las semanas de un mismo mes: cada semana tiene su propio rango de fechas.
+
+Una clave de período generada por el servidor y un índice único protegen también las cargas simultáneas. Los documentos antiguos sin esa clave se consultan antes de insertar, pero no se migran ni se borran duplicados preexistentes. La creación del índice debe validarse en MongoDB de desarrollo antes de promover. Las nuevas cargas sin fechas de venta se pueden analizar localmente, pero no guardar: no se inventa su semana ni mes a partir del nombre o la fecha de carga.
 
 Los nuevos reportes conservan autor, fecha de guardado, período, medida UNI/KG por producto y cantidades/ventas originales. El historial permite buscar por nombre y rango de fechas y consultar el detalle con unidades y kilos separados. Los registros anteriores siguen siendo consultables sin migración; los archivos sin fechas se muestran sin período. Ver [guardado de reportes, etapa 1](docs/reportes-etapa-1.md).
 
