@@ -6,6 +6,7 @@ import { calcularComparacion } from "../server/services/reportComparisonService.
 import { ventasSemanales, ventasMensuales } from "../server/services/salesChartsService.js";
 import { calcularTotalesUniKg } from "../src/lib/products.js";
 import { formatoMoneda, formatearUniKgPorTipo } from "../src/lib/formatters.js";
+import { hoyVencimientos, limiteProximo } from "../src/lib/expiry.js";
 
 function comparacionPrueba() {
     const crear = (inicio, id, actual) => {
@@ -697,6 +698,125 @@ test("una apertura guardada lenta no reemplaza la nueva carga local y los roles 
     await page.goto("/#/carga"); await page.reload();
     await expect(page.getByRole("button", { name: "Cargar reporte", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Reporte guardado", exact: true })).toHaveCount(0);
+});
+
+function planillaVencimientos() {
+    const libro = XLSX.utils.book_new();
+    const filas = Array.from({ length: 12 }, (_, i) => [String(100 + i), "GALLETAS TERCEROS " + String(i).padStart(2, "0")]);
+    XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet([["PLU", "Descripción"], ...filas]), "Lista");
+    XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet([["PLU", "Descripción", "Depto"], [200, "OTRO DEPARTAMENTO", 28]]), "No permitida");
+    return { name: "lista.ods.xls", mimeType: "application/vnd.ms-excel", buffer: XLSX.write(libro, { type: "buffer", bookType: "xls" }) };
+}
+
+async function prepararVencimientos(page, rol = "admin", iniciales = 0) {
+    const contexto = await preparar(page, rol);
+    const productos = Array.from({ length: iniciales }, (_, i) => ({ _id: (i + 1).toString(16).padStart(24, "0"), PLU: String(100 + i), Producto: "GALLETAS TERCEROS " + String(i).padStart(2, "0"), DTO: "25", fechaVencimiento: "", revision: 0 }));
+    const controles = { importaciones: 0, ediciones: 0, falloListado: false, conflicto: false };
+    await page.route("**/api/expiries**", async ruta => {
+        const req = ruta.request(), url = new URL(req.url()), hoy = hoyVencimientos();
+        if (req.method() === "GET") {
+            if (controles.falloListado) return ruta.fulfill({ status: 503, json: { mensaje: "Vencimientos temporalmente no disponibles." } });
+            const texto = (url.searchParams.get("busqueda") || "").toLowerCase(), estado = url.searchParams.get("estado");
+            const filas = productos.filter(p => (p.PLU + " " + p.Producto).toLowerCase().includes(texto) && (!estado || (estado === "sin-fecha" ? !p.fechaVencimiento : estado === "hoy" ? p.fechaVencimiento === hoy : estado === "vencido" ? p.fechaVencimiento && p.fechaVencimiento < hoy : estado === "proximo" ? p.fechaVencimiento > hoy && p.fechaVencimiento <= limiteProximo(hoy) : p.fechaVencimiento > limiteProximo(hoy))));
+            const totalPaginas = Math.max(1, Math.ceil(filas.length / 10)), pagina = Math.min(Number(url.searchParams.get("pagina") || 1), totalPaginas);
+            return ruta.fulfill({ json: { hoy, productos: filas.slice((pagina - 1) * 10, pagina * 10), paginacion: { pagina, totalPaginas, total: filas.length, limite: 10 } } });
+        }
+        if (url.pathname.endsWith("/import")) {
+            const recibidos = req.postDataJSON().productos; let creados = 0;
+            for (const p of recibidos) if (!productos.some(f => f.PLU === p.PLU)) { productos.push({ ...p, _id: (productos.length + 1).toString(16).padStart(24, "0"), fechaVencimiento: "", revision: 0 }); creados++; }
+            controles.importaciones++;
+            return ruta.fulfill({ json: { mensaje: `${creados} productos agregados; ${recibidos.length - creados} conservados.`, resultado: { creados } } });
+        }
+        const datos = req.postDataJSON();
+        expect(Object.keys(datos).sort()).toEqual(["fechaVencimiento", "revision"]);
+        controles.ediciones++;
+        if (controles.conflicto) return ruta.fulfill({ status: 409, json: { mensaje: "Otro dispositivo modificó este producto. Recargá la lista." } });
+        const p = productos.find(p => p._id === url.pathname.split("/").at(-1));
+        p.fechaVencimiento = datos.fechaVencimiento; p.revision++;
+        return ruta.fulfill({ json: { producto: p, mensaje: "Fecha de vencimiento guardada." } });
+    });
+    return { ...contexto, productos, controles };
+}
+
+test("vencimientos importa lista XLS, pagina, guarda y reabre fecha sin que reimportar la borre", async ({ page }) => {
+    const { errores, productos, controles } = await prepararVencimientos(page);
+    await page.goto("/#/carga"); await navegar(page, "Control de vencimientos");
+    await page.locator(".expiry-import summary").click();
+    await page.getByLabel("Archivo de productos").setInputFiles(planillaVencimientos());
+    await expect(page.locator(".expiry-import-preview")).toContainText("12 productos");
+    await page.getByLabel("Hoja de productos").selectOption("No permitida");
+    await expect(page.getByRole("alert")).toContainText("departamento 25");
+    await expect(page.getByRole("button", { name: "Importar productos", exact: true })).toHaveCount(0);
+    await page.getByLabel("Hoja de productos").selectOption("Lista");
+    await page.getByRole("button", { name: "Importar productos", exact: true }).click();
+    await expect(page.locator(".expiry-table tbody tr")).toHaveCount(10);
+    await page.getByRole("button", { name: "Siguiente", exact: true }).click();
+    await expect(page.locator(".expiry-table tbody tr")).toHaveCount(2);
+    await page.getByRole("button", { name: "Anterior", exact: true }).click();
+    await page.getByRole("button", { name: "Editar vencimiento de 100", exact: true }).click();
+    await page.getByLabel("Fecha de vencimiento", { exact: true }).fill("2027-02-12");
+    await page.getByRole("button", { name: "Guardar vencimiento", exact: true }).click();
+    await expect(page.locator(".expiry-table tbody tr").first()).toContainText("12/02/2027");
+    await page.getByLabel("Archivo de productos").setInputFiles(planillaVencimientos());
+    await page.getByRole("button", { name: "Importar productos", exact: true }).click();
+    await expect(page.locator(".expiry-table tbody tr").first()).toContainText("12/02/2027");
+    expect(productos).toHaveLength(12); expect(controles.importaciones).toBe(2);
+    await page.getByLabel("Buscar producto", { exact: true }).fill("100");
+    await page.locator(".expiry-filters").getByRole("button", { name: "Buscar", exact: true }).click();
+    await expect(page.locator(".expiry-table tbody tr")).toHaveCount(1);
+    await page.getByRole("button", { name: "Cambiar a tema oscuro" }).click();
+    await page.screenshot({ path: test.info().outputPath("vencimientos-oscuro.png"), fullPage: true, scale: "css" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.reload();
+    await expect(page.locator(".expiry-table tbody tr").first()).toContainText("12/02/2027");
+    expect(errores).toEqual([]);
+});
+
+test("operador edita vencimientos, conserva borrador si hay conflicto y gerente consulta sin editar", async ({ page }) => {
+    const { errores, controles } = await prepararVencimientos(page, "operador", 1);
+    await page.goto("/#/vencimientos");
+    await expect(page.locator(".expiry-import")).toHaveCount(0);
+    await page.getByRole("button", { name: "Editar vencimiento de 100" }).click();
+    await page.getByLabel("Fecha de vencimiento", { exact: true }).fill("2026-01-01");
+    controles.conflicto = true;
+    await page.getByRole("button", { name: "Guardar vencimiento" }).click();
+    await expect(page.getByRole("status")).toContainText("Otro dispositivo");
+    await expect(page.getByLabel("Fecha de vencimiento", { exact: true })).toHaveValue("2026-01-01");
+    await expect(page.locator(".expiry-table tbody tr").first()).toContainText("Sin fecha");
+    controles.conflicto = false;
+    await page.getByRole("button", { name: "Guardar vencimiento" }).click();
+    await expect(page.locator(".expiry-table tbody tr").first()).toContainText("Vencido");
+    await page.getByRole("button", { name: "Editar vencimiento de 100" }).click();
+    await page.getByLabel("Fecha de vencimiento", { exact: true }).fill("");
+    await page.getByRole("button", { name: "Guardar vencimiento" }).click();
+    await expect(page.locator(".expiry-table tbody tr").first()).toContainText("Sin fecha");
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: { id: "gerente", rol: "gerente" } } }));
+    await page.reload();
+    await expect(page.locator(".expiry-table tbody tr")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Editar vencimiento de 100" })).toHaveCount(0);
+    await expect(page.locator(".expiry-import")).toHaveCount(0);
+    expect(errores).toEqual([]);
+});
+
+test("vencimientos diferencia error de lista vacia, reintenta y filtra estados sin simular guardados offline", async ({ page }) => {
+    const { errores, controles, productos } = await prepararVencimientos(page, "referente", 2);
+    productos[0].fechaVencimiento = "2020-01-01"; controles.falloListado = true;
+    await page.goto("/#/vencimientos");
+    await expect(page.getByRole("alert")).toContainText("temporalmente");
+    await expect(page.locator(".expiry-table")).toHaveCount(0);
+    controles.falloListado = false;
+    await page.getByRole("button", { name: "Reintentar lista" }).click();
+    await expect(page.locator(".expiry-table tbody tr")).toHaveCount(2);
+    await page.getByLabel("Estado del vencimiento").selectOption("vencido");
+    await expect(page.locator(".expiry-table tbody tr")).toHaveCount(1);
+    await expect(page.locator(".expiry-table tbody")).toContainText("Vencido");
+    await page.getByLabel("Estado del vencimiento").selectOption("sin-fecha");
+    await expect(page.locator(".expiry-table tbody")).toContainText("101");
+    await page.route("**/api/health", ruta => ruta.fulfill({ json: { estado: "activo", baseDeDatos: "desconectado" } }));
+    await page.reload();
+    await expect(page.getByRole("status")).toContainText("necesita conexión");
+    await expect(page.locator(".expiry-table")).toHaveCount(0);
+    expect(errores).toEqual([]);
 });
 
 function reportesGraficos() {

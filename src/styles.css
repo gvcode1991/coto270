@@ -1540,6 +1540,28 @@ tr:nth-child(even) {
   .saved-report-picker > button { width: 100%; }
 }
 
+.expiry-import { border-block: 1px solid var(--line); padding: 18px 0; margin: 20px 0; }
+.expiry-import summary { cursor: pointer; font-weight: 650; }
+.expiry-import input::file-selector-button { color: var(--ink); }
+.expiry-import-preview ul { margin: 12px 0 18px 20px; overflow-wrap: anywhere; }
+.expiry-import-preview button { width: auto; }
+.expiry-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin: 24px 0; }
+.expiry-filters label { flex: 1 1 200px; display: grid; gap: 8px; min-width: 0; }
+.expiry-filters input, .expiry-filters select, .expiry-edit input { width: 100%; min-width: 0; padding: 12px; font: inherit; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; }
+.expiry-filters button { width: auto; margin: 0; }
+.expiry-edit { border-block: 1px solid var(--line); padding: 20px 0; margin: 24px 0; }
+.expiry-edit h2 { font-size: 20px; }
+.expiry-edit label { display: grid; gap: 8px; max-width: 320px; margin: 16px 0; }
+.expiry-edit-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.expiry-edit-actions button { width: auto; margin: 0; }
+.expiry-table { min-width: 680px; }
+.expiry-table th:first-child { width: 90px; }
+.expiry-table td:nth-child(3) { white-space: nowrap; }
+.expiry-table td:last-child button { width: auto; margin: 0; white-space: nowrap; }
+.expiry-overdue { color: var(--ink); font-weight: 750; text-decoration: underline; text-decoration-color: #d94d59; text-underline-offset: 4px; }
+@media (max-width: 768px) {
+  .expiry-filters button { width: 100%; }
+}
 .sales-charts-page > .comparison-tabs { flex-wrap: wrap; }
 .sales-controls { display: flex; flex-wrap: wrap; gap: 16px; margin: 18px 0; }
 .sales-controls label { flex: 1 1 240px; display: grid; gap: 6px; min-width: 0; margin: 0; font-size: 13px; color: var(--muted); }

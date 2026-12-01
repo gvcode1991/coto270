@@ -55,6 +55,14 @@ La vista `Cuenta` permite registrar usuarios, iniciar sesion y cerrarla. Las con
 
 ## Backend e historial
 
+### Control de vencimientos (5.30.0)
+
+La ruta `#/vencimientos` controla exclusivamente productos del departamento 25, Panadería terceros. Un administrador importa una lista Excel/ODS desde esa pantalla, elige la hoja y confirma la vista previa. Se detectan PLU y Descripción/Producto, incluso en reportes de stock con descripciones repetidas. No se usan las fechas de última venta o recepción como vencimientos. Las hojas sin departamento explícito se interpretan dentro del contexto 25 de esta pantalla; si traen departamento, se rechazan los distintos de 25. Los datos del archivo privado no están incluidos en el repositorio ni se importan automáticamente al iniciar.
+
+Cada PLU tiene una fecha de vencimiento vigente opcional, guardada en la colección independiente `expiryproducts`. Esta primera etapa no registra lotes, cantidades ni múltiples vencimientos por producto. Reimportar solo incorpora PLU nuevos y conserva nombres y fechas existentes, sin cambiar inventario, ventas o balances. La tabla muestra diez productos por página, permite buscar por PLU/nombre y filtrar por estado. Un campo vacío significa `Sin fecha`; se pueden registrar fechas pasadas y quitar una fecha errónea. Los estados se calculan con el día de Buenos Aires: vencido, vence hoy, próximo en siete días o vigente.
+
+Admin importa y edita; referentes y operadores consultan y editan fechas; gerencia consulta sin editar. Las modificaciones guardan usuario y fecha de actualización y verifican la revisión del producto para impedir que una edición antigua sobrescriba otra. No se informa éxito si falla el guardado. Sin MongoDB no se simula persistencia ni se almacenan estas fechas en el navegador. Validar importación, índice único, guardado y reapertura en MongoDB de desarrollo antes de promover.
+
 El backend es opcional. Sin MongoDB, la carga de archivos, los rankings, los filtros y los graficos continuan funcionando normalmente.
 
 1. Crear un archivo privado `.env` en la carpeta principal.
@@ -99,6 +107,9 @@ Administracion permite eliminar usuarios excepto cuentas con rol admin (tambien 
 Los listados de inventario, balances y reportes aceptan `pagina` y `limite` (10 por defecto, maximo 100). La respuesta incluye la lista correspondiente y `paginacion: { pagina, limite, total, totalPaginas }`. Inventario admite ademas `busqueda`, `categoria` y `activo`. La pantalla de Balance recorre todas las paginas del inventario al preparar un conteo.
 
 - `GET /api/health`: estado del servidor y MongoDB.
+- `GET /api/expiries?pagina=1&busqueda=&estado=`: vencimientos del departamento 25, diez productos por página; requiere sesión y permiso `vencimientos:ver`.
+- `POST /api/expiries/import`: importa `{productos:[{PLU,Producto,DTO}]}` sin sobrescribir fechas; solo admin.
+- `PATCH /api/expiries/:id`: guarda `{fechaVencimiento:"AAAA-MM-DD",revision:0}` (o fecha vacía para quitarla); requiere `vencimientos:gestionar`; devuelve 409 si cambió la revisión.
 - `PATCH /api/auth/me`: edita nombre, apellido, legajo y correo de la cuenta autenticada. Cambiar el correo exige contraseña actual; no modifica rol ni aprobación.
 - `GET /api/business`: identidad del negocio o valores predeterminados compatibles (lectura pública).
 - `PUT /api/business`: guarda nombre y rubro (solo admin autenticado).
