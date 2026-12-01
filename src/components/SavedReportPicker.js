@@ -30,7 +30,7 @@ export function SavedReportPicker({ onLoad, abriendo, soloUltimo = false }) {
         error && h("div", { className: "auth-message error", role: "alert" }, error,
             h("button", { type: "button", className: "secondary-button", onClick: () => setConsulta(actual => ({ ...actual, revision: actual.revision + 1 })) }, "Reintentar historial")),
         datos && (datos.reportes.length ? h(React.Fragment, null,
-            h("label", null, soloUltimo ? "Último reporte guardado" : "Reporte guardado", h("select", { value: seleccion, disabled: abriendo, onChange: e => setSeleccion(e.target.value) },
+            h("label", null, soloUltimo ? "Reporte más cercano a hoy" : "Reporte guardado", h("select", { value: seleccion, disabled: abriendo, onChange: e => setSeleccion(e.target.value) },
                 datos.reportes.map(r => h("option", { key: r._id, value: r._id }, r.nombreArchivo + " · " + (r.periodo?.inicio ? r.periodo.inicio + " al " + r.periodo.fin : "Sin fecha"))))),
             !soloUltimo && h(Pagination, { totalPaginas: datos.paginacion.totalPaginas, paginaActual: datos.paginacion.pagina, disabled: abriendo || cargando, cambiarPagina: pagina => setConsulta(actual => ({ ...actual, pagina })) }),
             h("button", { type: "button", disabled: !seleccion || abriendo || cargando, onClick: () => onLoad(seleccion) }, abriendo ? "Cargando reporte…" : "Cargar reporte")
