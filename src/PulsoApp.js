@@ -5,7 +5,7 @@ import { BalancePage } from "./components/BalancePage.js";
 import { BusinessPage } from "./components/BusinessPage.js";
 import { CatalogPage } from "./components/CatalogPage.js";
 import { DateFilter } from "./components/DateFilter.js";
-import { DepartmentCharts } from "./components/DepartmentCharts.js";
+import { SalesChartsPage } from "./components/SalesChartsPage.js";
 import { DtoPage, RankingSection } from "./components/RankingSection.js";
 import { ReportStorage } from "./components/ReportStorage.js";
 import { ReportsPage } from "./components/ReportsPage.js";
@@ -361,22 +361,22 @@ function VistaActual({
         return h("section", { className: "empty-view" }, h("h1", null, "Acceso restringido"));
     }
 
-    if (!productos.length) {
-        return h(SinReporte);
-    }
-
     const herramientas = h(DateFilter, {
         fechas,
         fechaSeleccionada,
         onChange: setFechaSeleccionada
     });
 
-    if (!productosVisibles.length) {
-        return h(React.Fragment, null, herramientas, h("p", { className: "empty-period" }, "No hay ventas registradas para la fecha seleccionada."));
+    if (ruta.vista === "graficos") {
+        return h(SalesChartsPage, { usuario, backendDisponible: estadoBackend.baseDeDatos, grupos, hayArchivo: productos.length > 0, herramientas });
     }
 
-    if (ruta.vista === "graficos") {
-        return h(React.Fragment, null, herramientas, h(DepartmentCharts, { grupos }));
+    if (!productos.length) {
+        return h(SinReporte);
+    }
+
+    if (!productosVisibles.length) {
+        return h(React.Fragment, null, herramientas, h("p", { className: "empty-period" }, "No hay ventas registradas para la fecha seleccionada."));
     }
 
     if (ruta.vista === "dto") {

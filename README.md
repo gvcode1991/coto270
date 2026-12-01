@@ -26,7 +26,11 @@ Cada generación reemplaza el resultado anterior y descarta respuestas de lectur
 
 Tambien genera un ranking por DTO. Cada tabla agrupa productos por departamento, muestra un resumen de unidades y kilos vendidos, y permite filtrar por texto, por tipo (`UNI` o `KG`) y ordenar por venta o producto.
 
-La seccion `Graficos por departamento` compara ventas, unidades o kilos mediante barras horizontales. Los graficos se actualizan con el filtro de fecha seleccionado.
+Desde 5.27.0, `Gráficos por departamento` muestra únicamente ventas en pesos. `Semanas guardadas` permite seleccionar un reporte del historial y compararlo con otro período anterior sin solapamiento; muestra importes por departamento, totales y diferencia. No requiere cargar un archivo primero. `Archivo cargado` conserva el análisis local con su filtro de fecha, sin consultar ventas guardadas.
+
+La vista `Mes` permite consultar el total registrado del mes por semana (lunes a domingo) o por día y filtrar por departamento. Solo suma fechas dentro del mes, aunque una semana cruce sus límites. Los días ausentes se muestran como `Sin datos`, no como cero. Si varias revisiones cubren el mismo día y departamento, bloquea los totales hasta elegir una sola fuente en `Reportes del mes`. Reportes de departamentos distintos pueden coexistir en las mismas fechas.
+
+Los totales mensuales requieren detalle diario completo y conciliado con la venta semanal; los reportes antiguos incompatibles se excluyen y explican el motivo, sin modificarlos. Los códigos de departamento se vinculan ignorando ceros iniciales; sin código se usa el nombre normalizado y se advierte. Las vistas guardadas respetan el permiso `reportes:ver` (admin y gerente). No generan ni guardan informes nuevos en esta etapa.
 
 El menu utiliza vistas separadas para carga, ranking, graficos y cada departamento. La navegacion funciona con los botones atras y adelante del navegador y es compatible con GitHub Pages.
 
@@ -96,6 +100,8 @@ Los listados de inventario, balances y reportes aceptan `pagina` y `limite` (10 
 - `PUT /api/business`: guarda nombre y rubro (solo admin autenticado).
 - `GET /api/reports`: listado paginado; admite `busqueda`, `desde` y `hasta` (fechas AAAA-MM-DD, solapamiento de período).
 - `GET /api/reports/compare?base=ID&comparado=ID`: compara dos snapshots guardados; exige sesión y permiso `reportes:ver`, sin escribir datos.
+- `GET /api/reports/weekly-sales?reporte=ID&base=ID`: ventas en pesos por departamento; base anterior opcional, solo lectura con permiso `reportes:ver`.
+- `GET /api/reports/monthly-sales?mes=AAAA-MM&reportes=ID,ID`: ventas diarias y semanales del mes; omitir `reportes` incluye las fuentes válidas, enviarlo vacío no incluye ninguna. Informa superposiciones sin sumarlas; solo lectura con permiso `reportes:ver`.
 - `GET /api/reports/:id`: detalle de un reporte.
 - `POST /api/reports`: guarda un reporte procesado (201), devuelve el original si es idéntico (200, `duplicado: true`) o rechaza una sobrescritura (409).
 - `POST /api/auth/register`: crea una cuenta.
