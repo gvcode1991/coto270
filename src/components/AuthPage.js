@@ -12,19 +12,36 @@ import {
 } from "../lib/authApi.js";
 import { etiquetaRol, puedeGuardarReportes } from "../lib/permissions.js";
 import { ProfileEditor } from "./ProfileEditor.js";
+import { WorkFields } from "./WorkFields.js";
+import { PATRON_PASSWORD, REQUISITOS_PASSWORD, CAMPOS_LABORALES, identidadDeCuenta } from "../lib/account.js";
 
 const { useEffect, useState } = React;
 const h = React.createElement;
 
-export function AuthPage({ usuario, negocio, onAuthChange, backendDisponible, modoLocal = false }) {
+export function AuthPage({ usuario, negocio, onAuthChange, onPendingRegistration, backendDisponible, modoLocal = false }) {
     const [modo, setModo] = useState("login");
     const [formulario, setFormulario] = useState(formularioInicial);
     const [mensaje, setMensaje] = useState(null);
     const [codigo, setCodigo] = useState("");
     const [procesando, setProcesando] = useState(false);
     const [enviandoCodigo, setEnviandoCodigo] = useState(false);
+    const [pendiente, setPendiente] = useState(null);
 
-    if (usuario) return h(AccountPanel, { usuario, onAuthChange });
+    if (usuario) return h(AccountPanel, { usuario, codigoInicial: codigo, mensajeInicial: mensaje,
+        onAuthChange: actualizado => {
+            if (!actualizado) {
+                setCodigo(""); setMensaje(null); setPendiente(null); setFormulario(formularioInicial()); setModo("login");
+            }
+            onAuthChange(actualizado);
+        }
+    });
+    if (pendiente) return h("section", { className: "auth-page account-page" },
+        h("h1", null, "Mi cuenta"),
+        h("p", { className: "auth-message", role: "status" }, "Cuenta creada. Pendiente de aprobación del administrador antes de iniciar sesión."),
+        h(DatosCuenta, { usuario: pendiente }), codigo && h(CodigoSeguro, { codigo }),
+        h("button", { type: "button", className: "secondary-button", onClick: () => {
+            setPendiente(null); setCodigo(""); setMensaje(null); setModo("login"); onPendingRegistration(null);
+        } }, "Ir a iniciar sesión"));
 
     const enviar = async event => {
         event.preventDefault();
@@ -49,9 +66,16 @@ export function AuthPage({ usuario, negocio, onAuthChange, backendDisponible, mo
             setCodigo(datos.recoveryCode || "");
             setMensaje({ tipo: "success", texto: datos.mensaje });
 
-            if (modo === "registro" && datos.requiereAprobacion) return;
+            if (modo === "registro" && datos.requiereAprobacion) {
+                setPendiente(datos.usuario);
+                setFormulario(formularioInicial());
+                onPendingRegistration(datos.usuario);
+                window.location.hash = "#/cuenta";
+                return;
+            }
             onAuthChange(datos.usuario);
-            window.location.hash = puedeGuardarReportes(datos.usuario) ? "#/carga" : "#/historial";
+            setFormulario(formularioInicial());
+            window.location.hash = modo === "registro" ? "#/cuenta" : puedeGuardarReportes(datos.usuario) ? "#/carga" : "#/historial";
         } catch (error) {
             setMensaje({ tipo: "error", texto: error.message });
         } finally {
@@ -95,7 +119,7 @@ export function AuthPage({ usuario, negocio, onAuthChange, backendDisponible, mo
             "div",
             { className: "auth-brand" },
             h("img", { src: "assets/images/pulso-de-ventas-logo.png", alt: "Pulso de Ventas" }),
-            h("p", null, `Ventas, inventario y balances de ${negocio.nombre}.`)
+            h("p", null, `Ventas, inventario y balances de ${modo === "registro" ? identidadDeCuenta(formulario, negocio).descripcion : negocio.nombre}.`)
         ),
         h("p", { className: "page-eyebrow" }, modo === "recuperar" ? "Recuperacion" : "Acceso"),
         h("h1", null, tituloModo(modo)),
@@ -111,23 +135,19 @@ export function AuthPage({ usuario, negocio, onAuthChange, backendDisponible, mo
             { className: "auth-form", onSubmit: enviar },
             modo === "registro" && h(CampoAuth, {
                 label: "Nombre",
+                minLength: 2, maxLength: 80,
                 autoComplete: "name",
                 value: formulario.nombre,
                 onChange: valor => actualizar(setFormulario, "nombre", valor)
             }),
             modo === "registro" && h(CampoAuth, {
                 label: "Apellido",
+                minLength: 2, maxLength: 80,
                 autoComplete: "family-name",
                 value: formulario.apellido,
                 onChange: valor => actualizar(setFormulario, "apellido", valor)
             }),
-            modo === "registro" && h(CampoAuth, {
-                label: "Legajo (opcional)",
-                required: false,
-                inputMode: "numeric",
-                value: formulario.legajo,
-                onChange: valor => actualizar(setFormulario, "legajo", valor)
-            }),
+            modo === "registro" && h(WorkFields, { datos: formulario, cambiar: (campo, valor) => actualizar(setFormulario, campo, valor) }),
             h(CampoAuth, {
                 label: "Correo",
                 type: "email",
@@ -154,10 +174,13 @@ export function AuthPage({ usuario, negocio, onAuthChange, backendDisponible, mo
                 label: modo === "recuperar" ? "Nueva contraseña" : "Contraseña",
                 type: "password",
                 minLength: 8,
+                pattern: modo === "login" ? undefined : PATRON_PASSWORD,
+                "aria-describedby": modo === "login" ? undefined : "password-requisitos",
                 autoComplete: modo === "login" ? "current-password" : "new-password",
                 value: formulario.password,
                 onChange: valor => actualizar(setFormulario, "password", valor)
             }),
+            modo !== "login" && h("p", { id: "password-requisitos", className: "field-hint" }, REQUISITOS_PASSWORD),
             h(
                 "button",
                 { type: "submit", disabled: procesando || !backendDisponible },
@@ -179,12 +202,12 @@ export function AuthPage({ usuario, negocio, onAuthChange, backendDisponible, mo
     );
 }
 
-function AccountPanel({ usuario, onAuthChange }) {
+function AccountPanel({ usuario, onAuthChange, codigoInicial, mensajeInicial }) {
     const [editando, setEditando] = useState(false);
     const [sesiones, setSesiones] = useState([]);
     const [actividad, setActividad] = useState([]);
-    const [codigo, setCodigo] = useState("");
-    const [mensaje, setMensaje] = useState(null);
+    const [codigo, setCodigo] = useState(codigoInicial || "");
+    const [mensaje, setMensaje] = useState(mensajeInicial || null);
 
     const cargar = async () => {
         try {
@@ -206,15 +229,7 @@ function AccountPanel({ usuario, onAuthChange }) {
         { className: "auth-page account-page" },
         h("p", { className: "page-eyebrow" }, "Cuenta"),
         h("h1", null, "Mi cuenta"),
-        h(
-            "div",
-            { className: "account-panel" },
-            h("strong", null, usuario.nombre),
-            usuario.apellido && h("span", null, usuario.apellido),
-            h("span", null, usuario.email),
-            h("span", null, etiquetaRol(usuario.rol)),
-            usuario.legajo && h("span", null, `Legajo ${usuario.legajo}`)
-        ),
+        h(DatosCuenta, { usuario }),
         !editando && h("button", {
             type: "button", className: "secondary-button profile-edit-button",
             onClick: () => { setMensaje(null); setEditando(true); }
@@ -308,6 +323,14 @@ function CodigoSeguro({ codigo }) {
     );
 }
 
+function DatosCuenta({ usuario }) {
+    return h("div", { className: "account-panel" },
+        h("strong", null, [usuario.nombre, usuario.apellido].filter(Boolean).join(" ")),
+        h("span", null, usuario.email), h("span", null, etiquetaRol(usuario.rol)),
+        CAMPOS_LABORALES.map(campo => h("span", { key: campo.nombre }, campo.label + ": " + (usuario[campo.nombre] || "Sin completar")))
+    );
+}
+
 function Tab({ activo, onClick, children }) {
     return h("button", { type: "button", className: activo ? "active" : "", onClick }, children);
 }
@@ -328,6 +351,9 @@ function formularioInicial() {
         nombre: "",
         apellido: "",
         legajo: "",
+        empresa: "",
+        sucursal: "",
+        sector: "",
         email: "",
         password: "",
         recoveryCode: ""

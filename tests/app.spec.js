@@ -57,8 +57,8 @@ async function preparar(page, rol = "admin") {
         if (endpoint === "/api/health") json = { estado: "activo", baseDeDatos: "conectado" };
         else if (endpoint === "/api/auth/me" && solicitud.method() === "GET") json = { usuario: persona };
         else if (endpoint === "/api/auth/me" && solicitud.method() === "PATCH") {
-            const { nombre, apellido, email, legajo } = solicitud.postDataJSON();
-            persona = { ...persona, nombre, apellido, email, legajo };
+            const { nombre, apellido, email, legajo, empresa, sucursal, sector } = solicitud.postDataJSON();
+            persona = { ...persona, nombre, apellido, email, legajo, empresa, sucursal, sector };
             json = { usuario: persona, mensaje: "Tus datos se guardaron correctamente." };
         }
         else if (endpoint === "/api/business" && solicitud.method() === "GET") json = { negocio };
@@ -155,6 +155,112 @@ test("inicia sesion y abre inventario desde el menu", async ({ page }) => {
     expect(errores).toEqual([]);
 });
 
+async function completarRegistro(page) {
+    await page.getByRole("button", { name: "Registrarse", exact: true }).click();
+    for (const [label, valor] of [["Nombre", "Gabriel"], ["Apellido", "Prueba"], ["Empresa", "Mercado del Centro"], ["Sucursal", "Norte"], ["Sector", "Panadería"], ["Legajo", "00123"], ["Correo", "registro@example.test"]]) {
+        await page.getByLabel(label, { exact: true }).fill(valor);
+    }
+    await page.getByLabel("Contraseña", { exact: true }).fill("Clave123!");
+}
+
+test("registro pide datos laborales y password fuerte, muestra Mi cuenta pendiente sin dar acceso protegido", async ({ page }) => {
+    const { errores } = await preparar(page);
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: null } }));
+    let registros = 0;
+    const protegidas = [];
+    page.on("request", r => { if (/\/api\/auth\/(sessions|activity)/.test(new URL(r.url()).pathname)) protegidas.push(r.url()); });
+    await page.route("**/api/auth/register", ruta => {
+        registros++;
+        const cuerpo = ruta.request().postDataJSON();
+        expect(cuerpo).toMatchObject({ empresa: "Mercado del Centro", sucursal: "Norte", sector: "Panadería", legajo: "00123", password: "Clave123!" });
+        return ruta.fulfill({ status: 201, json: { usuario: { ...cuerpo, id: "pendiente", password: undefined, rol: "personal_linea", estado: "pendiente" }, requiereAprobacion: true, recoveryCode: "codigo-prueba", mensaje: "Cuenta pendiente." } });
+    });
+    await page.goto("/#/cuenta"); await completarRegistro(page);
+    await expect(page.locator("#password-requisitos")).toContainText("Mínimo 8 caracteres");
+    await expect(page.getByLabel("Contraseña", { exact: true })).toHaveAttribute("aria-describedby", "password-requisitos");
+    await page.getByLabel("Contraseña", { exact: true }).fill("solominuscula1");
+    await page.getByRole("button", { name: "Solicitar cuenta", exact: true }).click();
+    expect(registros).toBe(0);
+    expect(await page.getByLabel("Contraseña", { exact: true }).evaluate(e => e.validity.patternMismatch)).toBe(true);
+    await page.getByLabel("Contraseña", { exact: true }).fill("Clave123!");
+    await page.getByLabel("Sector", { exact: true }).fill("");
+    await page.getByRole("button", { name: "Solicitar cuenta", exact: true }).click(); expect(registros).toBe(0);
+    await page.getByLabel("Sector", { exact: true }).fill("Panadería");
+    await page.screenshot({ path: test.info().outputPath("registro-laboral.png"), fullPage: true, scale: "css" });
+    await page.getByRole("button", { name: "Solicitar cuenta", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Mi cuenta", exact: true })).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("Pendiente de aprobación");
+    await expect(page.locator(".account-panel")).toContainText("Legajo: 00123");
+    await expect(page.locator(".workspace-identity")).toContainText("Mercado del Centro");
+    await expect(page.locator(".workspace-identity")).toContainText("Sucursal Norte · Panadería");
+    await expect(page.locator(".sidebar-nav a[href='#/historial']")).toHaveCount(0);
+    expect(protegidas).toEqual([]); expect(registros).toBe(1);
+    await expect(page).toHaveURL(/#\/cuenta$/);
+    await page.screenshot({ path: test.info().outputPath("mi-cuenta-pendiente.png"), fullPage: true, scale: "css" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Ir a iniciar sesión", exact: true }).click();
+    await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
+    expect(errores).toEqual([]);
+});
+
+test("registro inicial aprobado abre Mi cuenta y personaliza identidad sin modificar negocio global", async ({ page }) => {
+    const { errores } = await preparar(page);
+    let actual = null;
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: actual } }));
+    await page.route("**/api/auth/register", ruta => {
+        const { password, recoveryCode, ...datos } = ruta.request().postDataJSON();
+        actual = { ...datos, id: "inicial", rol: "admin", estado: "aprobado" };
+        return ruta.fulfill({ status: 201, json: { usuario: actual, recoveryCode: "codigo-inicial-prueba", requiereAprobacion: false, mensaje: "Cuenta creada." } });
+    });
+    await page.goto("/#/cuenta"); await completarRegistro(page);
+    await page.getByRole("button", { name: "Solicitar cuenta", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Mi cuenta", exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/#\/cuenta$/);
+    await expect(page.locator(".account-panel")).toContainText("Empresa: Mercado del Centro");
+    await expect(page.locator(".recovery-code code")).toHaveText("codigo-inicial-prueba");
+    await expect(page.locator(".business-name")).toHaveText("Mercado del Centro");
+    await expect(page.locator(".business-details")).toHaveText("Sucursal Norte · Panadería");
+    await page.reload();
+    await expect(page.locator(".account-panel")).toContainText("Sucursal: Norte");
+    await expect(page.locator(".recovery-code code")).toHaveCount(0);
+    await expect(page).toHaveTitle(/Mercado del Centro.*Sucursal Norte.*Panadería/);
+    await navegar(page, "Cargar ventas");
+    await expect(page.locator(".app-hero-description")).toContainText("Mercado del Centro · Sucursal Norte · Panadería");
+    await navegar(page, "Tu negocio");
+    await expect(page.getByLabel("Nombre del comercio")).toHaveValue("Elaborados");
+    expect(errores).toEqual([]);
+});
+
+test("cerrar sesion tras registrarse no deja visibles codigo ni datos de la cuenta anterior", async ({ page }) => {
+    await preparar(page);
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: null } }));
+    await page.route("**/api/auth/register", ruta => {
+        const { password, recoveryCode, ...datos } = ruta.request().postDataJSON();
+        return ruta.fulfill({ status: 201, json: { usuario: { ...datos, id: "inicial", rol: "admin", estado: "aprobado" }, recoveryCode: "codigo-inicial-prueba", requiereAprobacion: false } });
+    });
+    await page.goto("/#/cuenta"); await completarRegistro(page);
+    await page.getByRole("button", { name: "Solicitar cuenta", exact: true }).click();
+    await expect(page.locator(".recovery-code code")).toHaveText("codigo-inicial-prueba");
+    await page.getByRole("button", { name: "Cerrar sesion", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Iniciar sesión", exact: true })).toBeVisible();
+    await expect(page.locator(".recovery-code code")).toHaveCount(0);
+    await expect(page.getByLabel("Correo", { exact: true })).toHaveValue("");
+    await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
+    await expect(page.locator(".workspace-identity")).not.toContainText("Mercado del Centro");
+});
+
+test("registro fallido conserva campos y no presenta una cuenta como creada", async ({ page }) => {
+    await preparar(page);
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: null } }));
+    await page.route("**/api/auth/register", ruta => ruta.fulfill({ status: 409, json: { mensaje: "Ya existe esa cuenta." } }));
+    await page.goto("/#/cuenta"); await completarRegistro(page);
+    await page.getByRole("button", { name: "Solicitar cuenta", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("Ya existe esa cuenta");
+    await expect(page.getByRole("heading", { name: "Mi cuenta", exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("Empresa", { exact: true })).toHaveValue("Mercado del Centro");
+    await expect(page.getByRole("button", { name: "Solicitar cuenta", exact: true })).toBeEnabled();
+});
+
 test("mi cuenta permite editar los datos propios, cancelar y conservarlos al recargar", async ({ page }) => {
     const { errores } = await preparar(page, "personal_linea");
     await page.goto("/#/cuenta");
@@ -166,7 +272,10 @@ test("mi cuenta permite editar los datos propios, cancelar y conservarlos al rec
     await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("Prueba");
     await page.getByLabel("Nombre", { exact: true }).fill("Gabriel");
     await page.getByLabel("Apellido", { exact: true }).fill("Villamayor");
-    await page.getByLabel("Legajo (opcional)", { exact: true }).fill("456");
+    await page.getByLabel("Legajo", { exact: true }).fill("456");
+    await page.getByLabel("Empresa", { exact: true }).fill("Comercio del barrio");
+    await page.getByLabel("Sucursal", { exact: true }).fill("Centro");
+    await page.getByLabel("Sector", { exact: true }).fill("Panadería");
     await page.getByLabel("Correo", { exact: true }).fill("nuevo@example.test");
     await expect(page.getByLabel("Contraseña actual para cambiar el correo")).toBeVisible();
     await page.getByLabel("Contraseña actual para cambiar el correo").fill("Prueba123!");
@@ -177,6 +286,10 @@ test("mi cuenta permite editar los datos propios, cancelar y conservarlos al rec
     await page.reload();
     await expect(page.locator(".account-panel")).toContainText("Gabriel");
     await expect(page.locator(".account-panel")).toContainText("456");
+    await expect(page.locator(".workspace-identity")).toContainText("Comercio del barrio");
+    await expect(page.locator(".workspace-identity")).toContainText("Sucursal Centro · Panadería");
+    await expect(page.locator(".business-name")).toHaveText("Comercio del barrio");
+    await expect(page.locator(".business-details")).toHaveText("Sucursal Centro · Panadería");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errores).toEqual([]);
 });
@@ -190,6 +303,9 @@ test("mi cuenta conserva los datos anteriores cuando falla el guardado", async (
     await page.goto("/#/cuenta");
     await page.getByRole("button", { name: "Editar mis datos", exact: true }).click();
     await page.getByLabel("Correo", { exact: true }).fill("ocupado@example.test");
+    await page.getByLabel("Empresa", { exact: true }).fill("Empresa prueba");
+    await page.getByLabel("Sucursal", { exact: true }).fill("Centro");
+    await page.getByLabel("Sector", { exact: true }).fill("Ventas");
     await page.getByLabel("Contraseña actual para cambiar el correo").fill("Prueba123!");
     await page.getByRole("button", { name: "Guardar mis datos", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Ya existe");

@@ -58,7 +58,7 @@ test("dos registros iniciales simultaneos dejan un admin y un personal de linea 
     });
     t.mock.method(Activity, "create", async () => ({}));
     const sesiones = t.mock.method(Session, "create", async datos => datos);
-    const entrada = { nombre: "Persona", apellido: "Prueba", password: "ClavePrueba123!" };
+    const entrada = { nombre: "Persona", apellido: "Prueba", password: "ClavePrueba123!", empresa: "Empresa prueba", sucursal: "Centro", sector: "Ventas", legajo: "001" };
     const resultados = await Promise.all([registrarUsuario({ ...entrada, email: "a@example.test" }), registrarUsuario({ ...entrada, email: "b@example.test" })]);
     assert.equal(creados.filter(u => u.rol === "admin").length, 1); assert.equal(creados.find(u => u.rol !== "admin").estado, "pendiente");
     assert.equal(resultados.filter(r => r.sesion).length, 1); assert.equal(sesiones.mock.callCount(), 1);

@@ -11,12 +11,15 @@ import { Session } from "../models/Session.js";
 import { User } from "../models/User.js";
 import { registrarActividad } from "./activityService.js";
 import { enviarCodigoRecuperacion, estaEmailConfigurado } from "./emailService.js";
+import { normalizarDatosLaborales, validarPasswordCuenta } from "../../src/lib/account.js";
 
 const scrypt = promisify(scryptCallback);
 const SESSION_DAYS = 7;
 const BCRYPT_ROUNDS = 12;
 
 export async function registrarUsuario(datos, contexto = {}) {
+    if (!datos || typeof datos !== "object" || Array.isArray(datos)) throw crearError("Los datos de registro no son válidos.", 400);
+    const laborales = datosLaborales(datos);
     const nombre = String(datos.nombre || "").trim();
     const apellido = String(datos.apellido || "").trim();
     const email = normalizarEmail(datos.email);
@@ -35,7 +38,7 @@ export async function registrarUsuario(datos, contexto = {}) {
         nombre,
         apellido,
         email,
-        legajo: String(datos.legajo || "").trim(),
+        ...laborales,
         passwordHash: await crearPasswordHash(password),
         recoveryCodeHash: hashToken(recoveryCode),
         rol: esPrimerUsuario ? "admin" : "personal_linea",
@@ -132,13 +135,14 @@ export async function buscarUsuarioPorToken(token) {
 export async function actualizarPerfil(usuarioId, datos, contexto = {}) {
     if (!usuarioId) throw crearError("Inicie sesión para continuar.", 401);
     const campos = {};
-    for (const [campo, maximo, minimo] of [["nombre", 80, 2], ["apellido", 80, 2], ["legajo", 20, 0], ["email", 254, 3]]) {
+    for (const [campo, maximo, minimo] of [["nombre", 80, 2], ["apellido", 80, 2], ["legajo", 20, 1], ["email", 254, 3]]) {
         const valor = datos?.[campo];
         if (typeof valor !== "string" || valor.trim().length < minimo || valor.trim().length > maximo || /[\x00-\x1f\x7f]/.test(valor)) {
             throw crearError(`El campo ${campo} no es válido.`, 400);
         }
         campos[campo] = valor.trim();
     }
+    Object.assign(campos, datosLaborales(datos, false));
     campos.email = normalizarEmail(campos.email);
     const usuario = await User.findById(usuarioId);
     if (!usuario || !usuario.activo || usuario.estado !== "aprobado") {
@@ -321,11 +325,13 @@ function hashToken(token) {
 }
 
 function validarPassword(valor) {
-    const password = String(valor || "");
-    if (password.length < 8) {
-        throw crearError("La contrasena debe tener al menos 8 caracteres.", 400);
-    }
-    return password;
+    try { return validarPasswordCuenta(valor); }
+    catch (error) { throw crearError(error.message, 400); }
+}
+
+function datosLaborales(datos, exigirTodos = true) {
+    try { return normalizarDatosLaborales(datos, exigirTodos); }
+    catch (error) { throw crearError(error.message, 400); }
 }
 
 function normalizarEmail(valor) {
@@ -343,6 +349,9 @@ function usuarioPublico(usuario) {
         apellido: usuario.apellido,
         email: usuario.email,
         legajo: usuario.legajo,
+        empresa: usuario.empresa || "",
+        sucursal: usuario.sucursal || "",
+        sector: usuario.sector || "",
         rol: usuario.rol || "personal_linea",
         permisos: permisosDelRol(usuario.rol || "personal_linea"),
         estado: usuario.estado || "aprobado",

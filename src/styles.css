@@ -1725,6 +1725,9 @@ button, input, select, textarea {
 }
 
 .workspace-identity { min-width: 0; }
+.workspace-identity span, .business-name, .business-details, .account-panel span, .account-panel strong { overflow-wrap: anywhere; }
+.business-details { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
+.auth-form #password-requisitos { margin: 0; font-size: 13px; font-weight: 400; }
 .workspace-identity strong {
   display: block;
   font-size: 15px;
