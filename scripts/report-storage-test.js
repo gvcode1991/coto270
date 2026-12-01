@@ -2,8 +2,40 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Report } from "../server/models/Report.js";
 import { guardarReporte, normalizarReporte, listarReportes, obtenerReporte } from "../server/services/reportService.js";
+import { prepararReporteGuardado } from "../src/lib/savedReport.js";
 
 const autor = { id: "507f1f77bcf86cd799439011", nombre: "Persona", apellido: "Prueba" };
+
+test("abrir guardado conserva ventas, medidas y diario sin modificar el snapshot ni consultar inventario", () => {
+    const original = { ...datos(), _id: "guardado" };
+    original.productos[0].UnidadMedida = "uni";
+    original.productos[0].VentaTotal = 0;
+    original.productos[1].UniKg = -1.25;
+    const copia = structuredClone(original);
+    const preparado = prepararReporteGuardado(original);
+    assert.deepEqual(preparado.productos, original.productos);
+    assert.equal(preparado.id, "guardado");
+    preparado.productos[0].VentasPorFecha["2026-11-02"].VentaTotal = 99;
+    preparado.productos[1].UniKg = 99;
+    assert.deepEqual(original, copia);
+});
+
+test("abrir guardado rechaza reportes vacios y numeros o fechas invalidos sin inventar ceros", () => {
+    for (const reporte of [null, {}, { _id: "1", productos: [] }]) assert.throws(() => prepararReporteGuardado(reporte));
+    for (const valor of [undefined, null, "50", NaN, Infinity]) {
+        const reporte = { ...datos(), _id: "1" }; reporte.productos[0].VentaTotal = valor;
+        assert.throws(() => prepararReporteGuardado(reporte), /datos inválidos/);
+    }
+    const reporte = { ...datos(), _id: "1" }; reporte.productos[0].VentasPorFecha["2026-11-02"].fecha = "2026-11-03";
+    assert.throws(() => prepararReporteGuardado(reporte), /datos inválidos/);
+});
+
+test("abrir un historico sin diario permite consultar sus totales originales sin inventar fechas", () => {
+    const reporte = { ...datos(), _id: "1" }; reporte.productos.forEach(p => { delete p.VentasPorFecha; });
+    const preparado = prepararReporteGuardado(reporte);
+    assert.deepEqual(preparado.productos[0].VentasPorFecha, {});
+    assert.equal(preparado.productos[1].VentaTotal, 4000);
+});
 function datos() {
     return { nombreArchivo: "Ventas.ods", productos: [
         { PLU: "001", Producto: "PAN 1 UNI", DTO: "25", Departamento: "PANADERIA", UniKg: 3, VentaTotal: 1500,

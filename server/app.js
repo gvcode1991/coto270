@@ -36,7 +36,7 @@ export function crearApp({ clientOrigin = "" } = {}) {
         const baseDeDatos = obtenerEstadoBaseDeDatos();
         res.json({
             servicio: "Pulso de Ventas API",
-            version: "5.28.0",
+            version: "5.29.0",
             estado: "activo",
             baseDeDatos
         });
