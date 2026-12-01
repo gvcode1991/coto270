@@ -1,6 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import * as XLSX from "xlsx";
 import { calcularComparacion } from "../server/services/reportComparisonService.js";
+import { calcularTotalesUniKg } from "../src/lib/products.js";
+import { formatoMoneda, formatearUniKgPorTipo } from "../src/lib/formatters.js";
 
 function comparacionPrueba() {
     const crear = (inicio, id, actual) => {
@@ -117,6 +121,18 @@ function planillaPrueba(tipo = "xlsx") {
         ["28 PASTAS PROPIAS", "200", "FIDEOS 1 KGM", 2.5, 6000]
     ]), "Ventas");
     return XLSX.write(libro, { type: "buffer", bookType: tipo });
+}
+
+function planillaConTotal() {
+    const fechas = Array.from({ length: 7 }, (_, i) => `2026-11-${23 + i}`);
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet([
+        ["Departamento", "Grupo", "Producto", "", ...fechas.flatMap(fecha => [fecha, ""]), "Total", ""],
+        ["", "", "", "", ...Array.from({ length: 8 }, () => ["Unidades Venta", "$ Venta PVP"]).flat()],
+        ["023 PANADERIA", "PAN", 101, "PAN 1 UNI", ...Array.from({ length: 7 }, () => [1, 100]).flat(), 7, 700],
+        ["028 PASTAS", "PASTA", 102, "PASTAS 1 KGM", ...Array.from({ length: 7 }, () => [0.5, 200]).flat(), 3.5, 1400]
+    ]), "Ventas");
+    return XLSX.write(libro, { type: "buffer", bookType: "ods" });
 }
 
 test("inicia sesion y abre inventario desde el menu", async ({ page }) => {
@@ -488,6 +504,90 @@ test("operador no puede abrir inventario ni ranking mediante la direccion", asyn
     await expect(page.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();
     await page.goto("/#/ranking");
     await expect(page.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();
+});
+
+test("ODS con detalle y total semanal no duplica ventas y la siguiente carga reemplaza la anterior", async ({ page }) => {
+    await preparar(page);
+    await page.goto("/#/carga");
+    await page.waitForFunction(() => Boolean(window.XLSX));
+    await page.locator("#archivo").setInputFiles({ name: "semanal.ods", mimeType: "application/vnd.oasis.opendocument.spreadsheet", buffer: planillaConTotal() });
+    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await expect(page.locator(".summary-table tbody tr").nth(0)).toContainText("700,00");
+    await expect(page.locator(".summary-table tbody tr").nth(1)).toContainText("1.400,00");
+    await navegar(page, "Cargar ventas");
+    await page.locator("#archivo").setInputFiles({ name: "siguiente.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: planillaPrueba() });
+    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await expect(page.locator(".summary-table tbody tr").nth(0)).toContainText("2.500,00");
+    await expect(page.locator(".summary-table tbody tr").nth(1)).toContainText("6.000,00");
+});
+
+test("una lectura anterior lenta no reemplaza la ultima planilla generada", async ({ page }) => {
+    await preparar(page);
+    await page.addInitScript(() => {
+        const Original = window.FileReader;
+        window.FileReader = class extends Original {
+            readAsArrayBuffer(archivo) {
+                setTimeout(() => super.readAsArrayBuffer(archivo), archivo.name === "anterior.ods" ? 3000 : 0);
+            }
+        };
+    });
+    await page.goto("/#/carga");
+    await page.waitForFunction(() => Boolean(window.XLSX));
+    await page.locator("#archivo").setInputFiles({ name: "anterior.ods", mimeType: "application/vnd.oasis.opendocument.spreadsheet", buffer: planillaConTotal() });
+    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await page.locator("#archivo").setInputFiles({ name: "ultima.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: planillaPrueba() });
+    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    await expect(page.locator(".summary-table tbody tr").nth(0)).toContainText("2.500,00");
+    await page.waitForTimeout(3200);
+    await expect(page.locator(".summary-table tbody tr").nth(0)).toContainText("2.500,00");
+    await expect(page.locator(".summary-table tbody tr").nth(1)).toContainText("6.000,00");
+});
+
+test("ODS real de referencia coincide con sus totales y no se mezcla con historicos abiertos", async ({ page }) => {
+    test.skip(!process.env.PULSO_ODS_FIXTURE, "Requiere un ODS privado de referencia proporcionado explícitamente.");
+    const contenido = await readFile(process.env.PULSO_ODS_FIXTURE);
+    const libro = XLSX.read(contenido, { type: "buffer" });
+    const fuente = XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { header: 1, defval: "" });
+    const encabezado = fuente.find(fila => fila[0] === "Departamento" && fila[1] === "Grupo");
+    expect(encabezado).toBeTruthy();
+    const total = encabezado.indexOf("Total");
+    expect(total).toBeGreaterThan(3);
+    // Control independiente: columnas Total del ODS, no sumas del parser de la app.
+    const controles = fuente.filter(fila => typeof fila[2] === "number" && typeof fila[3] === "string").map(fila => ({
+        PLU: String(fila[2]), Producto: fila[3], UniKg: fila[total], VentaTotal: fila[total + 1]
+    }));
+    expect(controles.length).toBeGreaterThan(0);
+    const esperados = calcularTotalesUniKg(controles);
+    const { errores } = await preparar(page);
+    await page.route("**/api/reports/0", ruta => ruta.fulfill({ json: { reporte: {
+        _id: "0", nombreArchivo: "Historico independiente", productos: [{ PLU: "999999", Producto: "OTRO PRODUCTO 1 UNI", UniKg: 999999, VentaTotal: 999999999 }]
+    } } }));
+    await page.goto("/#/reportes");
+    await page.locator(".report-item").first().getByRole("button", { name: "Ver detalle", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Historico independiente", exact: true })).toBeVisible();
+    await navegar(page, "Cargar ventas");
+    await page.waitForFunction(() => Boolean(window.XLSX));
+    await page.locator("#archivo").setInputFiles({
+        name: basename(process.env.PULSO_ODS_FIXTURE), mimeType: "application/vnd.oasis.opendocument.spreadsheet",
+        buffer: contenido
+    });
+    await page.getByRole("button", { name: "Generar ranking", exact: true }).click();
+    const totales = page.locator(".summary-table tbody tr");
+    for (const [indice, medida] of ["uni", "kg"].entries()) {
+        await expect(totales.nth(indice).locator("td").nth(1)).toHaveText(formatearUniKgPorTipo(medida, esperados[medida].uniKg));
+        await expect(totales.nth(indice).locator("td").nth(2)).toHaveText(formatoMoneda.format(esperados[medida].ventaTotal));
+    }
+    const control = controles[0];
+    await page.getByPlaceholder("Filtrar ranking", { exact: true }).fill(control.PLU);
+    const fila = page.locator(".ranking-table table:not(.summary-table) tbody tr");
+    await expect(fila).toHaveCount(1);
+    await expect(fila.locator("td").first()).toHaveText(control.PLU);
+    await expect(fila.locator("td").nth(3)).toHaveText(formatoMoneda.format(control.VentaTotal));
+    await page.getByPlaceholder("Filtrar ranking", { exact: true }).fill("");
+    await page.getByRole("button", { name: "Cambiar a tema oscuro", exact: true }).click();
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.screenshot({ path: test.info().outputPath("ventas-ods-corregido.png"), fullPage: true, scale: "css" });
+    expect(errores).toEqual([]);
 });
 
 test("carga Excel, muestra ranking y graficos y navega con el menu movil", async ({ page }) => {

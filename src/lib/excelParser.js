@@ -10,7 +10,8 @@ export function obtenerProductos(filas) {
         if (indice <= columnas.filaEncabezado) return resultado;
 
         const departamentoCelda = String(fila[columnas.departamento] == null ? "" : fila[columnas.departamento]).trim();
-        const plu = String(fila[columnas.plu] == null ? "" : fila[columnas.plu]).trim();
+        const pluOriginal = String(fila[columnas.plu] == null ? "" : fila[columnas.plu]).trim();
+        const plu = /^\d+$/.test(pluOriginal) ? pluOriginal : contieneLetras(pluOriginal) ? separarPluProducto(pluOriginal).plu : "";
         const productoOriginal = String(fila[columnas.producto] == null ? "" : fila[columnas.producto]).trim();
         const producto = separarPluProducto(productoOriginal).producto || encontrarProductoEnFila(fila);
 
@@ -24,15 +25,14 @@ export function obtenerProductos(filas) {
         const departamento = limpiarDepartamento(departamentoActual);
         const productoNormalizado = normalizarTexto(producto);
 
-        if (!plu && !producto) return resultado;
+        if (!plu || !contieneLetras(producto)) return resultado;
         if (productoNormalizado === "DESCRIPCION" || productoNormalizado === "PRODUCTO") return resultado;
         if (!esProductoValido(producto)) return resultado;
 
-        const indiceProductoFila = encontrarIndiceProductoFila(fila, producto, columnas.producto);
-        const totalesFila = sumarParesVentaFila(fila, indiceProductoFila, columnas);
+        const totalesFila = sumarParesVentaFila(fila, columnas);
         const uniKg = totalesFila.uniKg;
         const ventaCalculada = totalesFila.ventaTotal;
-        const ventaTotal = normalizarVentaTotal(ventaCalculada, uniKg);
+        const ventaTotal = ventaCalculada;
 
         if (ventaCalculada !== 0 || uniKg > 0) {
             resultado.push({
@@ -52,6 +52,16 @@ export function obtenerProductos(filas) {
 }
 
 function detectarColumnas(filas) {
+    const columnas = detectarEstructura(filas);
+    const detalles = columnas.uniKg.map((unidad, indice) => ({ unidad, venta: columnas.ventaTotal[indice] ?? unidad + 1 }))
+        .filter(({ unidad, venta }) => !filas.slice(0, columnas.filaEncabezado + 1).some(fila =>
+            [fila[unidad], fila[venta]].some(valor => /\bTOTAL(?:ES)?\b/.test(normalizarTexto(valor)))
+        ));
+    if (!detalles.length) return columnas;
+    return { ...columnas, uniKg: detalles.map(par => par.unidad), ventaTotal: detalles.map(par => par.venta) };
+}
+
+function detectarEstructura(filas) {
     const filaDepartamento = filas.findIndex(fila =>
         fila.some(celda => normalizarTexto(celda) === "DEPARTAMENTO")
     );
@@ -77,9 +87,11 @@ function detectarColumnas(filas) {
             if (esColumnaVenta(encabezado)) ventaTotal.push(indice);
         });
 
-        const columnasPorPares = detectarParesVentaPorDatos(filas, filaSubencabezado, producto);
-        reemplazarSiTieneDatos(uniKg, columnasPorPares.uniKg);
-        reemplazarSiTieneDatos(ventaTotal, columnasPorPares.ventaTotal);
+        if (!uniKg.length || !ventaTotal.length) {
+            const columnasPorPares = detectarParesVentaPorDatos(filas, filaSubencabezado, producto);
+            reemplazarSiTieneDatos(uniKg, columnasPorPares.uniKg);
+            reemplazarSiTieneDatos(ventaTotal, columnasPorPares.ventaTotal);
+        }
         const columnasUniKg = uniKg.length ? uniKg : COLUMNAS_FALLBACK.uniKg;
 
         return {
@@ -400,44 +412,35 @@ function reemplazarSiTieneDatos(destino, origen) {
     destino.splice(0, destino.length, ...origen);
 }
 
-function sumarColumnas(fila, columnas) {
-    return columnas.reduce((total, columna) => total + parsearNumero(fila[columna]), 0);
-}
-
-function sumarParesVentaFila(fila, indiceProducto, columnas) {
-    const inicio = Math.max(0, indiceProducto + 1);
+function sumarParesVentaFila(fila, columnas) {
     let uniKg = 0;
     let ventaTotal = 0;
-    let encontroPares = false;
     const ventasPorFecha = {};
+    const tieneFechas = Object.keys(columnas.fechasPorColumna || {}).length > 0;
 
-    for (let columna = inicio; columna < fila.length - 1; columna += 2) {
+    for (const [indice, columna] of columnas.uniKg.entries()) {
+        // Cuando hay detalle diario, el total de la derecha no es otra venta.
+        const fecha = columnas.fechasPorColumna?.[columna];
+        if (tieneFechas && !fecha) continue;
+        const columnaVenta = columnas.ventaTotal[indice] ?? columna + 1;
         const unidades = parsearNumero(fila[columna]);
-        const venta = parsearNumero(fila[columna + 1]);
-        const fecha = columnas.fechasPorColumna ? columnas.fechasPorColumna[columna] : null;
+        const venta = parsearNumero(fila[columnaVenta]);
 
         if (fecha) {
             ventasPorFecha[fecha.clave] = {
                 fecha: fecha.clave,
                 etiqueta: fecha.etiqueta,
                 UniKg: unidades,
-                VentaTotal: normalizarVentaTotal(venta, unidades)
+                VentaTotal: venta
             };
         }
 
         if (unidades === 0 && venta === 0) continue;
         uniKg += unidades;
         ventaTotal += venta;
-        encontroPares = true;
     }
 
-    if (encontroPares) return { uniKg, ventaTotal, ventasPorFecha };
-
-    return {
-        uniKg: sumarColumnas(fila, columnas.uniKg),
-        ventaTotal: sumarColumnas(fila, columnas.ventaTotal),
-        ventasPorFecha
-    };
+    return { uniKg, ventaTotal, ventasPorFecha };
 }
 
 function detectarFechasPorColumna(filas, filaEncabezado, columnasUniKg) {
@@ -457,6 +460,8 @@ function buscarFechaEncabezado(filas, filaEncabezado, columna) {
             filas[fila] ? filas[fila][columna + 1] : undefined,
             filas[fila] ? filas[fila][columna - 1] : undefined
         ];
+
+        if (candidatos.some(valor => /^TOTAL\b/.test(normalizarTexto(valor)))) return null;
 
         for (const candidato of candidatos) {
             const fecha = parsearFecha(candidato);
@@ -510,17 +515,6 @@ function crearFecha(anio, mes, dia) {
         clave,
         etiqueta: `${String(dia).padStart(2, "0")}/${String(mes).padStart(2, "0")}/${anio}`
     };
-}
-
-function encontrarIndiceProductoFila(fila, producto, fallback) {
-    const productoNormalizado = normalizarTexto(producto);
-    const indice = fila.findIndex(celda => normalizarTexto(celda) === productoNormalizado);
-    return indice === -1 ? fallback : indice;
-}
-
-function normalizarVentaTotal(ventaTotal, uniKg) {
-    if (uniKg > 0 && ventaTotal < 0) return 0;
-    return ventaTotal;
 }
 
 function parsearNumero(valor) {

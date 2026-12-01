@@ -18,6 +18,12 @@ Pulso de Ventas es software privado y propietario. Todos los derechos estan rese
 
 La pagina lee la primera hoja del archivo, detecta departamentos, separa `PLU` y `Producto`, suma `UNI/KG` y `Venta Total`, y muestra rankings con filtros, ordenamiento y paginacion. Cuando la planilla incluye fechas diarias, permite consultar la semana completa o elegir un dia especifico.
 
+Desde 5.26.0 el lector usa SheetJS 0.20.3 de su distribución oficial, fijada con integridad en `pnpm-lock.yaml`, para conservar correctamente las posiciones de celdas ODS vacías repetidas. La carga usa las columnas de unidades y Venta PVP identificadas; si hay detalle diario no vuelve a sumar el Total semanal. Se preservan ceros, importes negativos y precisión original sin deducir precios del nombre del producto. Las reglas vigentes de clasificación UNI/KG no se modifican.
+
+Cada generación reemplaza el resultado anterior y descarta respuestas de lecturas antiguas que terminen tarde; no suma datos del historial. Los reportes guardados previamente no se recalculan automáticamente: si se guardó uno con una lectura incorrecta, debe reimportarse como una revisión independiente (otro nombre de archivo) y evitar usar el anterior para comparar semanas.
+
+`scripts/excel-parser-test.js` verifica celdas repetidas, totales diarios/semanales, encabezados PVP y aislamiento entre cargas con datos ficticios. La prueba de interfaz del ODS privado de referencia solo se activa al proporcionar explícitamente `PULSO_ODS_FIXTURE`; no incluye ni publica la planilla del negocio en el repositorio.
+
 Tambien genera un ranking por DTO. Cada tabla agrupa productos por departamento, muestra un resumen de unidades y kilos vendidos, y permite filtrar por texto, por tipo (`UNI` o `KG`) y ordenar por venta o producto.
 
 La seccion `Graficos por departamento` compara ventas, unidades o kilos mediante barras horizontales. Los graficos se actualizan con el filtro de fecha seleccionado.

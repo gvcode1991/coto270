@@ -25,10 +25,11 @@ import {
     puedeGuardarReportes
 } from "./lib/permissions.js";
 
-const { useEffect, useMemo, useState } = React;
+const { useEffect, useMemo, useRef, useState } = React;
 const h = React.createElement;
 
 export function PulsoApp() {
+    const lecturaActual = useRef(0);
     const [productos, setProductos] = useState([]);
     const [mensaje, setMensaje] = useState({ texto: "", tipo: "" });
     const [tema, setTema] = useState(obtenerTemaInicial);
@@ -115,6 +116,7 @@ export function PulsoApp() {
     };
 
     const procesarArchivo = archivo => {
+        const lectura = ++lecturaActual.current;
         limpiarResultados();
 
         if (typeof XLSX === "undefined") {
@@ -133,6 +135,7 @@ export function PulsoApp() {
         const reader = new FileReader();
 
         reader.onload = event => {
+            if (lectura !== lecturaActual.current) return;
             try {
                 const data = new Uint8Array(event.target.result);
                 const workbook = XLSX.read(data, { type: "array" });
@@ -171,6 +174,7 @@ export function PulsoApp() {
         };
 
         reader.onerror = () => {
+            if (lectura !== lecturaActual.current) return;
             setMensaje({ texto: "No se pudo leer el archivo seleccionado.", tipo: "error" });
         };
 
