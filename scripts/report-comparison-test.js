@@ -150,9 +150,9 @@ test("la ruta de comparacion precede al detalle y exige permiso para ver reporte
     assert.ok(indice >= 0 && indice < rutas.findIndex(ruta => ruta.path === "/:id"));
     const permiso = rutas[indice].stack[0].handle;
     let estado;
-    permiso({ usuario: { rol: "operador" } }, { status(valor) { estado = valor; return { json() {} }; } }, () => assert.fail("Sin permiso."));
+    permiso({ usuario: { rol: "personal_linea" } }, { status(valor) { estado = valor; return { json() {} }; } }, () => assert.fail("Sin permiso."));
     assert.equal(estado, 403);
     let permitido = false;
-    permiso({ usuario: { rol: "gerente" } }, {}, () => { permitido = true; });
+    permiso({ usuario: { rol: "referente" } }, {}, () => { permitido = true; });
     assert.equal(permitido, true);
 });

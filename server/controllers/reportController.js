@@ -4,6 +4,17 @@ import {
     obtenerReporte
 } from "../services/reportService.js";
 import { compararReportesGuardados } from "../services/reportComparisonService.js";
+import { obtenerVentasSemanales, obtenerVentasMensuales } from "../services/salesChartsService.js";
+
+export async function ventasSemanales(req, res, next) {
+    try { res.json({ ventas: await obtenerVentasSemanales(req.query.reporte, req.query.base) }); }
+    catch (error) { next(error); }
+}
+
+export async function ventasMensuales(req, res, next) {
+    try { res.json({ ventas: await obtenerVentasMensuales(req.query.mes, req.query.reportes) }); }
+    catch (error) { next(error); }
+}
 
 export async function compararReportes(req, res, next) {
     try {
@@ -28,7 +39,7 @@ export async function crearOActualizarReporte(req, res, next) {
 
 export async function obtenerReportes(req, res, next) {
     try {
-        res.json(await listarReportes(req.query));
+        res.json(await listarReportes(req.query, req.usuario));
     } catch (error) {
         next(error);
     }
@@ -36,7 +47,7 @@ export async function obtenerReportes(req, res, next) {
 
 export async function obtenerReportePorId(req, res, next) {
     try {
-        const reporte = await obtenerReporte(req.params.id);
+        const reporte = await obtenerReporte(req.params.id, req.usuario);
 
         if (!reporte) {
             return res.status(404).json({ mensaje: "Reporte no encontrado." });

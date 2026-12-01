@@ -5,36 +5,45 @@ import { BalancePage } from "./components/BalancePage.js";
 import { BusinessPage } from "./components/BusinessPage.js";
 import { CatalogPage } from "./components/CatalogPage.js";
 import { DateFilter } from "./components/DateFilter.js";
-import { DepartmentCharts } from "./components/DepartmentCharts.js";
+import { SalesChartsPage } from "./components/SalesChartsPage.js";
 import { DtoPage, RankingSection } from "./components/RankingSection.js";
 import { ReportStorage } from "./components/ReportStorage.js";
 import { ReportsPage } from "./components/ReportsPage.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { ThemeToggle } from "./components/ThemeToggle.js";
 import { UploadSection } from "./components/UploadSection.js";
+import { ExpiryPage } from "./components/ExpiryPage.js";
+import { SalesHistoryPage } from "./components/SalesHistoryPage.js";
 import { obtenerProductos } from "./lib/excelParser.js";
+import { prepararReporteGuardado } from "./lib/savedReport.js";
 import { obtenerSesion } from "./lib/authApi.js";
 import { obtenerNegocio } from "./lib/businessApi.js";
 import { NEGOCIO_PREDETERMINADO, RUBROS } from "./lib/business.js";
 import { agruparProductosPorDto, compararProductosRanking, esGrupoTotal } from "./lib/products.js";
-import { consultarEstadoBackend, guardarReporteEnBackend } from "./lib/reportApi.js";
+import { consultarEstadoBackend, guardarReporteEnBackend, obtenerReporteGuardado } from "./lib/reportApi.js";
 import {
-    esAdmin,
     puedeAnalizar,
     puedeGestionarBalances,
+    puedeVerReportes,
+    puedeVerHistorial,
+    puedeVerGraficos,
+    puedeGestionarInventario,
     puedeGuardarReportes
 } from "./lib/permissions.js";
 
-const { useEffect, useMemo, useState } = React;
+const { useEffect, useMemo, useRef, useState } = React;
 const h = React.createElement;
 
 export function PulsoApp() {
+    const lecturaActual = useRef(0);
     const [productos, setProductos] = useState([]);
     const [mensaje, setMensaje] = useState({ texto: "", tipo: "" });
     const [tema, setTema] = useState(obtenerTemaInicial);
     const [menuAbierto, setMenuAbierto] = useState(false);
     const [fechaSeleccionada, setFechaSeleccionada] = useState("semana");
     const [nombreArchivo, setNombreArchivo] = useState("");
+    const [reporteGuardado, setReporteGuardado] = useState(null);
+    const [abriendoReporte, setAbriendoReporte] = useState(false);
     const [estadoBackend, setEstadoBackend] = useState({
         conectado: false,
         baseDeDatos: false,
@@ -106,15 +115,46 @@ export function PulsoApp() {
         return () => window.removeEventListener("hashchange", actualizarRuta);
     }, []);
 
+    useEffect(() => {
+        setAbriendoReporte(false);
+        return () => { lecturaActual.current++; };
+    }, [ruta.vista, usuario?.id, usuario?.rol]);
+
     const limpiarResultados = () => {
         setProductos([]);
         setFechaSeleccionada("semana");
         setNombreArchivo("");
+        setReporteGuardado(null);
         setMensajeGuardado(null);
         setMensaje({ texto: "", tipo: "" });
     };
 
+    const cancelarCarga = () => {
+        lecturaActual.current++;
+        setAbriendoReporte(false);
+        setMensaje({ texto: "", tipo: "" });
+    };
+
+    const cargarReporteGuardado = async (id, destino = "#/historial") => {
+        if (!puedeVerHistorial(usuario) || !estadoBackend.baseDeDatos) return;
+        const lectura = ++lecturaActual.current;
+        limpiarResultados(); setAbriendoReporte(true);
+        try {
+            const guardado = await obtenerReporteGuardado(id);
+            if (lectura !== lecturaActual.current) return;
+            const reporte = prepararReporteGuardado(guardado);
+            setProductos(reporte.productos.sort(compararProductosRanking));
+            setNombreArchivo(reporte.nombreArchivo);
+            setReporteGuardado({ id: reporte.id, nombreArchivo: reporte.nombreArchivo });
+            window.location.hash = destino;
+        } catch (error) {
+            if (lectura === lecturaActual.current) setMensaje({ texto: error.message, tipo: "error" });
+        } finally { if (lectura === lecturaActual.current) setAbriendoReporte(false); }
+    };
+
     const procesarArchivo = archivo => {
+        const lectura = ++lecturaActual.current;
+        setAbriendoReporte(false);
         limpiarResultados();
 
         if (typeof XLSX === "undefined") {
@@ -126,13 +166,14 @@ export function PulsoApp() {
         }
 
         if (!archivo) {
-            setMensaje({ texto: "Seleccione un archivo antes de generar el ranking.", tipo: "error" });
+            setMensaje({ texto: "Seleccione un archivo antes de cargar el reporte.", tipo: "error" });
             return;
         }
 
         const reader = new FileReader();
 
         reader.onload = event => {
+            if (lectura !== lecturaActual.current) return;
             try {
                 const data = new Uint8Array(event.target.result);
                 const workbook = XLSX.read(data, { type: "array" });
@@ -160,7 +201,7 @@ export function PulsoApp() {
 
                 setProductos(lista);
                 setNombreArchivo(archivo.name);
-                window.location.hash = puedeAnalizar(usuario) || (!usuario && !estadoBackend.baseDeDatos) ? "#/ranking" : "#/carga";
+                window.location.hash = puedeAnalizar(usuario) || (!usuario && !estadoBackend.baseDeDatos) ? "#/historial" : "#/carga";
             } catch (error) {
                 console.error(error);
                 setMensaje({
@@ -171,6 +212,7 @@ export function PulsoApp() {
         };
 
         reader.onerror = () => {
+            if (lectura !== lecturaActual.current) return;
             setMensaje({ texto: "No se pudo leer el archivo seleccionado.", tipo: "error" });
         };
 
@@ -224,13 +266,18 @@ export function PulsoApp() {
                 fechaSeleccionada,
                 setFechaSeleccionada,
                 procesarArchivo,
+                cargarReporteGuardado,
+                cancelarCarga,
+                abriendoReporte,
+                reporteGuardado,
+                nombreArchivo,
                 mensaje,
                 estadoBackend,
                 guardandoReporte,
                 mensajeGuardado,
                 guardarReporte,
                 usuario,
-                setUsuario,
+                setUsuario: siguiente => { cancelarCarga(); limpiarResultados(); setUsuario(siguiente); },
                 negocio,
                 setNegocio,
                 cargandoNegocio,
@@ -256,6 +303,11 @@ function VistaActual({
     fechaSeleccionada,
     setFechaSeleccionada,
     procesarArchivo,
+    cargarReporteGuardado,
+    cancelarCarga,
+    abriendoReporte,
+    reporteGuardado,
+    nombreArchivo,
     mensaje,
     estadoBackend,
     guardandoReporte,
@@ -280,7 +332,7 @@ function VistaActual({
     }
 
     const modoLocal = !estadoBackend.baseDeDatos && !usuario;
-    const esVistaLocal = ["carga", "ranking", "graficos", "dto"].includes(ruta.vista);
+    const esVistaLocal = ["carga", "ranking", "historial", "graficos", "dto"].includes(ruta.vista);
     if (!usuario && !(modoLocal && esVistaLocal)) {
         return h("section", { className: "empty-view" },
             h("img", {
@@ -322,11 +374,13 @@ function VistaActual({
         });
     }
 
+    if (ruta.vista === "vencimientos") return h(ExpiryPage, { usuario, backendDisponible: estadoBackend.baseDeDatos });
+
     if (ruta.vista === "inventario" || ruta.vista === "catalogo") {
-        if (!esAdmin(usuario)) {
+        if (!puedeGestionarInventario(usuario)) {
             return h("section", { className: "empty-view" },
                 h("h1", null, "Acceso restringido"),
-                h("p", null, "Inventario esta disponible solo para administradores.")
+                h("p", null, "Su rol no tiene acceso al inventario.")
             );
         }
         return h(CatalogPage, {
@@ -336,12 +390,17 @@ function VistaActual({
     }
 
     if (ruta.vista === "carga") {
+        if (!modoLocal && !puedeGuardarReportes(usuario)) return h("section", { className: "empty-view" },
+            h("h1", null, "Acceso restringido"), h("a", { href: "#/historial" }, "Ir al historial de ventas"));
         return h(
             React.Fragment,
             null,
-            h(UploadSection, { onGenerate: procesarArchivo, negocio }),
+            h(UploadSection, { onGenerate: procesarArchivo, negocio,
+                puedeAbrirGuardados: estadoBackend.baseDeDatos && puedeVerReportes(usuario),
+                onLoadSaved: cargarReporteGuardado, abriendo: abriendoReporte, onSourceChange: cancelarCarga }),
             h(Mensaje, { mensaje }),
-            productos.length > 0 &&
+            reporteGuardado && h("p", { className: "loaded-report-status", role: "status" }, "Reporte activo: " + reporteGuardado.nombreArchivo + " · Guardado en el historial"),
+            productos.length > 0 && !reporteGuardado &&
                 h(ReportStorage, {
                     estado: estadoBackend,
                     usuario,
@@ -357,22 +416,29 @@ function VistaActual({
         return h("section", { className: "empty-view" }, h("h1", null, "Acceso restringido"));
     }
 
-    if (!productos.length) {
-        return h(SinReporte);
-    }
-
     const herramientas = h(DateFilter, {
         fechas,
         fechaSeleccionada,
         onChange: setFechaSeleccionada
     });
 
-    if (!productosVisibles.length) {
-        return h(React.Fragment, null, herramientas, h("p", { className: "empty-period" }, "No hay ventas registradas para la fecha seleccionada."));
+    if (ruta.vista === "graficos") {
+        if (!modoLocal && !puedeVerGraficos(usuario)) return h("section", { className: "empty-view" }, h("h1", null, "Acceso restringido"));
+        return h(SalesChartsPage, { usuario, backendDisponible: estadoBackend.baseDeDatos, grupos, hayArchivo: productos.length > 0, herramientas });
     }
 
-    if (ruta.vista === "graficos") {
-        return h(React.Fragment, null, herramientas, h(DepartmentCharts, { grupos }));
+    if (["ranking", "historial"].includes(ruta.vista)) return h(SalesHistoryPage, {
+        usuario, backendDisponible: estadoBackend.baseDeDatos, productos: productosVisibles, hayReporte: productos.length > 0, grupos, herramientas,
+        nombreReporte: (reporteGuardado ? "Reporte guardado: " : "Archivo local: ") + nombreArchivo,
+        cargando: abriendoReporte, cargar: cargarReporteGuardado, mensaje
+    });
+
+    if (!productos.length) {
+        return h(SinReporte);
+    }
+
+    if (!productosVisibles.length) {
+        return h(React.Fragment, null, herramientas, h("p", { className: "empty-period" }, "No hay ventas registradas para la fecha seleccionada."));
     }
 
     if (ruta.vista === "dto") {
@@ -399,9 +465,8 @@ function SinReporte() {
             alt: "",
             "aria-hidden": "true"
         }),
-        h("h1", null, "Primero cargue un reporte"),
-        h("p", null, "Los rankings y graficos estaran disponibles despues de procesar la venta semanal."),
-        h("a", { className: "primary-link", href: "#/carga" }, "Ir a cargar archivo")
+        h("h1", null, "Ningún reporte seleccionado"),
+        h("a", { className: "primary-link", href: "#/historial" }, "Ir al historial de ventas")
     );
 }
 
@@ -473,9 +538,11 @@ function obtenerRutaActual() {
     const vistasValidas = [
         "carga",
         "ranking",
+        "historial",
         "graficos",
         "dto",
         "balance",
+        "vencimientos",
         "inventario",
         "negocio",
         "catalogo",

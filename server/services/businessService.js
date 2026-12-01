@@ -1,5 +1,6 @@
 import { Business } from "../models/Business.js";
 import { NEGOCIO_PREDETERMINADO, validarNegocio } from "../../src/lib/business.js";
+import { tienePermiso } from "../config/permissions.js";
 
 export async function obtenerNegocio() {
     const negocio = await Business.findById("principal").lean();
@@ -7,8 +8,8 @@ export async function obtenerNegocio() {
 }
 
 export async function guardarNegocio(datos, usuario) {
-    if (usuario?.rol !== "admin") {
-        const error = new Error("Solo un administrador puede editar el negocio.");
+    if (!tienePermiso(usuario, "negocio:gestionar")) {
+        const error = new Error("No tiene permisos para editar el negocio.");
         error.status = 403;
         throw error;
     }

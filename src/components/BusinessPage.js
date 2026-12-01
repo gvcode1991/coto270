@@ -1,4 +1,4 @@
-import { esAdmin } from "../lib/permissions.js";
+import { puedeGestionarNegocio } from "../lib/permissions.js";
 import { guardarNegocio } from "../lib/businessApi.js";
 import { RUBROS, validarNegocio } from "../lib/business.js";
 
@@ -14,8 +14,8 @@ export function BusinessPage({ usuario, negocio, backendDisponible, cargando, er
         setFormulario({ nombre: negocio.nombre, rubro: negocio.rubro });
     }, [negocio.nombre, negocio.rubro]);
 
-    if (!esAdmin(usuario)) {
-        return h("section", { className: "empty-view" }, h("h1", null, "Acceso restringido"), h("p", null, "Solo un administrador puede editar el negocio."));
+    if (!puedeGestionarNegocio(usuario)) {
+        return h("section", { className: "empty-view" }, h("h1", null, "Acceso restringido"), h("p", null, "No tiene permisos para editar el negocio."));
     }
 
     const guardar = async event => {

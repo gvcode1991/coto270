@@ -28,19 +28,31 @@ export async function registrarUsuario(datos, contexto = {}) {
         throw crearError("Ya existe una cuenta con ese correo.", 409);
     }
 
-    const esPrimerUsuario = await User.countDocuments() === 0;
+    await User.init();
+    let esPrimerUsuario = await User.countDocuments() === 0;
     const recoveryCode = crearRecoveryCode();
-    const usuario = await User.create({
+    const registro = {
         nombre,
         apellido,
         email,
         legajo: String(datos.legajo || "").trim(),
         passwordHash: await crearPasswordHash(password),
         recoveryCodeHash: hashToken(recoveryCode),
-        rol: esPrimerUsuario ? "admin" : "operador",
+        rol: esPrimerUsuario ? "admin" : "personal_linea",
+        administradorUnico: esPrimerUsuario ? "principal" : undefined,
         estado: esPrimerUsuario ? "aprobado" : "pendiente",
         aprobadoEn: esPrimerUsuario ? new Date() : null
-    });
+    };
+    let usuario;
+    try { usuario = await User.create(registro); }
+    catch (error) {
+        if (error.code === 11000 && (error.keyPattern?.administradorUnico || error.message?.includes("administrador_unico"))) {
+            esPrimerUsuario = false;
+            try { usuario = await User.create({ ...registro, rol: "personal_linea", administradorUnico: undefined, estado: "pendiente", aprobadoEn: null }); }
+            catch (fallo) { if (fallo.code === 11000) throw crearError("Ya existe una cuenta con ese correo.", 409); throw fallo; }
+        } else if (error.code === 11000) throw crearError("Ya existe una cuenta con ese correo.", 409);
+        else throw error;
+    }
 
     await registrarActividad({
         usuario,
@@ -331,8 +343,8 @@ function usuarioPublico(usuario) {
         apellido: usuario.apellido,
         email: usuario.email,
         legajo: usuario.legajo,
-        rol: usuario.rol || "operador",
-        permisos: permisosDelRol(usuario.rol || "operador"),
+        rol: usuario.rol || "personal_linea",
+        permisos: permisosDelRol(usuario.rol || "personal_linea"),
         estado: usuario.estado || "aprobado",
         activo: usuario.activo
     };

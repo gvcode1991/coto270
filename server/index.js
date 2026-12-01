@@ -1,4 +1,5 @@
 import "dotenv/config";
+import mongoose from "mongoose";
 import { crearApp } from "./app.js";
 import { conectarBaseDeDatos } from "./config/database.js";
 import { migrarSeguridadUsuarios } from "./services/securityMigration.js";
@@ -12,6 +13,7 @@ try {
     );
     if (conectada) await migrarSeguridadUsuarios();
 } catch (error) {
+    await mongoose.disconnect();
     console.error("No se pudo conectar a MongoDB:", error.message);
     console.warn("El servidor continuara activo sin persistencia.");
 }

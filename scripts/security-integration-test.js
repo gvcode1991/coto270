@@ -133,10 +133,10 @@ try {
     verificar(await bcrypt.compare("Legacy123!", migrado.passwordHash), "El hash anterior no migro a bcrypt.");
 
     verificar(tienePermiso({ rol: "admin" }, "balances:gestionar"), "Admin debe tener acceso total.");
-    verificar(tienePermiso({ rol: "gerente" }, "usuarios:ver"), "Gerente debe ver usuarios.");
-    verificar(tienePermiso({ rol: "referente" }, "balances:gestionar"), "Referente debe gestionar balances.");
-    verificar(tienePermiso({ rol: "operador" }, "reportes:cargar"), "Operador debe cargar reportes.");
-    verificar(!tienePermiso({ rol: "operador" }, "usuarios:ver"), "Operador no debe ver usuarios.");
+    verificar(!tienePermiso({ rol: "jefe" }, "usuarios:ver"), "Jefe no debe administrar usuarios.");
+    verificar(tienePermiso({ rol: "postulante" }, "balances:gestionar"), "Postulante debe gestionar balances.");
+    verificar(tienePermiso({ rol: "referente" }, "reportes:cargar"), "Referente debe cargar reportes.");
+    verificar(!tienePermiso({ rol: "personal_linea" }, "usuarios:ver"), "Personal de linea no debe ver usuarios.");
 
     console.log("Bcrypt, roles, aprobacion, sesiones, recuperacion y migracion verificados.");
 } finally {

@@ -1,5 +1,7 @@
 # Reportes: guardado confiable (5.24.0)
 
+**Regla vigente desde 5.28.0:** un solo reporte por rango inicio/fin, semanal o mensual. Una copia idéntica devuelve el original; datos distintos del mismo período responden 409 incluso renombrando el archivo. Los nuevos guardados necesitan fechas de venta. La clave `clavePeriodo` se calcula en servidor y tiene índice único `sparse`, sin migrar o borrar históricos. Los apartados siguientes describen la entrega original; la opción de revisiones renombradas y el guardado nuevo sin fechas quedaron reemplazados por esta regla. La validación actual debe comprobar que ambos casos se rechazan sin alterar el histórico.
+
 Primera etapa para comparar semanas más adelante. Implementada sobre `dev`; no incluye comparaciones ni generación de informes.
 
 ## Datos conservados
