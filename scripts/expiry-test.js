@@ -96,12 +96,12 @@ test("listado filtra departamento, estado y texto literal con maximo diez produc
 
 test("rutas protegen importacion admin y edicion operativa; gerente solo lectura", () => {
     const rutas = expiryRoutes.stack.filter(c => c.route).map(c => c.route);
-    for (const [path, rol] of [["/import", "operador"], ["/import", "referente"], ["/:id", "gerente"], ["/", "desconocido"]]) {
+    for (const [path, rol] of [["/import", "personal_linea"], ["/import", "referente"], ["/:id", "desconocido"], ["/", "desconocido"]]) {
         let estado;
         rutas.find(r => r.path === path).stack[0].handle({ usuario: { rol } }, { status(codigo) { estado = codigo; return { json() {} }; } }, () => assert.fail("Sin permiso"));
         assert.equal(estado, 403);
     }
-    for (const rol of ["admin", "referente", "operador"]) assert.equal(tienePermiso({ rol }, "vencimientos:gestionar"), true);
-    assert.equal(tienePermiso({ rol: "gerente" }, "vencimientos:ver"), true);
+    for (const rol of ["admin", "jefe", "postulante", "referente", "personal_linea"]) assert.equal(tienePermiso({ rol }, "vencimientos:gestionar"), true);
+    assert.equal(tienePermiso({ rol: "jefe" }, "vencimientos:importar"), true);
     assert.equal(ExpiryProduct.schema.indexes().some(([campos, opciones]) => campos.DTO === 1 && campos.PLU === 1 && opciones.unique), true);
 });

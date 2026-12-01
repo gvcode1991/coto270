@@ -26,13 +26,20 @@ export function puedeAnalizar(usuario) {
 
 export function puedeVerVencimientos(usuario) { return tienePermiso(usuario, "vencimientos:ver"); }
 export function puedeGestionarVencimientos(usuario) { return tienePermiso(usuario, "vencimientos:gestionar"); }
+export function puedeVerHistorial(usuario) { return tienePermiso(usuario, "historial:ver"); }
+export function soloUltimoReporte(usuario) { return usuario?.rol === "personal_linea"; }
+export function puedeVerGraficos(usuario) { return tienePermiso(usuario, "graficos:ver"); }
+export function puedeGestionarInventario(usuario) { return tienePermiso(usuario, "productos:editar"); }
+export function puedeGestionarNegocio(usuario) { return tienePermiso(usuario, "negocio:gestionar"); }
+export function puedeImportarVencimientos(usuario) { return tienePermiso(usuario, "vencimientos:importar"); }
 
 export function etiquetaRol(rol) {
     const etiquetas = {
         admin: "Administrador",
-        gerente: "Gerente",
         referente: "Referente",
-        operador: "Operador"
+        personal_linea: "Personal de línea",
+        postulante: "Postulante",
+        jefe: "Jefe"
     };
-    return etiquetas[rol] || "Operador";
+    return etiquetas[rol] || "Sin rol válido";
 }

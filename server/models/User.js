@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { ROLES } from "../../src/lib/roles.js";
 
 const userSchema = new mongoose.Schema(
     {
@@ -11,8 +12,8 @@ const userSchema = new mongoose.Schema(
         recoveryCodeHash: { type: String, default: "" },
         rol: {
             type: String,
-            enum: ["admin", "gerente", "referente", "operador"],
-            default: "operador",
+            enum: ROLES,
+            default: "personal_linea",
             index: true
         },
         estado: {
@@ -28,7 +29,8 @@ const userSchema = new mongoose.Schema(
             default: null
         },
         aprobadoEn: { type: Date, default: null },
-        ultimoAcceso: { type: Date, default: null }
+        ultimoAcceso: { type: Date, default: null },
+        administradorUnico: { type: String, select: false }
     },
     {
         timestamps: true,
@@ -36,4 +38,6 @@ const userSchema = new mongoose.Schema(
     }
 );
 
+userSchema.index({ administradorUnico: 1 }, { unique: true, sparse: true, name: "administrador_unico" });
+userSchema.pre("validate", function () { this.administradorUnico = this.rol === "admin" ? "principal" : undefined; });
 export const User = mongoose.model("User", userSchema);

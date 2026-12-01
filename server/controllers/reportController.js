@@ -39,7 +39,7 @@ export async function crearOActualizarReporte(req, res, next) {
 
 export async function obtenerReportes(req, res, next) {
     try {
-        res.json(await listarReportes(req.query));
+        res.json(await listarReportes(req.query, req.usuario));
     } catch (error) {
         next(error);
     }
@@ -47,7 +47,7 @@ export async function obtenerReportes(req, res, next) {
 
 export async function obtenerReportePorId(req, res, next) {
     try {
-        const reporte = await obtenerReporte(req.params.id);
+        const reporte = await obtenerReporte(req.params.id, req.usuario);
 
         if (!reporte) {
             return res.status(404).json({ mensaje: "Reporte no encontrado." });

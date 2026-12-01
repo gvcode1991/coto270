@@ -1,10 +1,15 @@
-export const ROLES = ["admin", "gerente", "referente", "operador"];
+export const ROLES = ["personal_linea", "referente", "postulante", "jefe", "admin"];
+
+const LINEA = ["historial:ver", "historial:ultimo", "analisis:ver", "vencimientos:ver", "vencimientos:gestionar"];
+const REFERENTE = [...LINEA.filter(p => p !== "historial:ultimo"), "graficos:ver", "reportes:ver", "reportes:cargar"];
+const POSTULANTE = [...REFERENTE, "balances:gestionar", "productos:editar"];
 
 const PERMISOS_POR_ROL = {
     admin: ["*"],
-    gerente: ["reportes:ver", "usuarios:ver", "analisis:ver", "vencimientos:ver"],
-    referente: ["balances:gestionar", "analisis:ver", "vencimientos:ver", "vencimientos:gestionar"],
-    operador: ["reportes:cargar", "vencimientos:ver", "vencimientos:gestionar"]
+    personal_linea: LINEA,
+    referente: REFERENTE,
+    postulante: POSTULANTE,
+    jefe: [...POSTULANTE, "negocio:gestionar", "vencimientos:importar"]
 };
 
 export function permisosDelRol(rol) {

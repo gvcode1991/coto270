@@ -36,8 +36,7 @@ async function preparar(page, rol = "admin") {
     const guardados = [];
     const usuarios = [
         { _id: "507f1f77bcf86cd799439011", nombre: "Administrador", email: "admin@example.test", rol: "admin", estado: "aprobado", activo: true },
-        { _id: "507f1f77bcf86cd799439012", nombre: "Otro admin", email: "otro-admin@example.test", rol: "admin", estado: "aprobado", activo: true },
-        { _id: "507f1f77bcf86cd799439013", nombre: "Operador", email: "operador@example.test", rol: "operador", estado: "aprobado", activo: true }
+        { _id: "507f1f77bcf86cd799439013", nombre: "Operador", email: "operador@example.test", rol: "personal_linea", estado: "aprobado", activo: true }
     ];
     const actividad = Array.from({ length: 125 }, (_, i) => ({ _id: String(i), tipo: `login_${i}`, usuario: { email: "operador@example.test" }, createdAt: "2026-10-14T12:00:00Z" }));
     const accionesAdmin = { eliminaciones: 0, limpiezas: 0 };
@@ -98,7 +97,8 @@ async function preparar(page, rol = "admin") {
         } else if (endpoint === "/api/reports") {
             const texto = (url.searchParams.get("busqueda") || "").toLowerCase();
             const desde = url.searchParams.get("desde"), hasta = url.searchParams.get("hasta");
-            json = paginar(reportes.filter(r => r.nombreArchivo.toLowerCase().includes(texto) && (!desde || r.periodo.fin >= desde) && (!hasta || r.periodo.inicio <= hasta)), url, "reportes");
+            const accesibles = persona.rol === "personal_linea" ? reportes.slice(-1) : reportes;
+            json = paginar(accesibles.filter(r => r.nombreArchivo.toLowerCase().includes(texto) && (!desde || r.periodo.fin >= desde) && (!hasta || r.periodo.inicio <= hasta)), url, "reportes");
         }
         else if (endpoint.startsWith("/api/reports/")) json = { reporte: { ...reportes[Number(endpoint.split("/").at(-1))], productos: [historico] } };
         else if (endpoint.endsWith("/sessions")) json = { sesiones: [] };
@@ -156,7 +156,7 @@ test("inicia sesion y abre inventario desde el menu", async ({ page }) => {
 });
 
 test("mi cuenta permite editar los datos propios, cancelar y conservarlos al recargar", async ({ page }) => {
-    const { errores } = await preparar(page, "operador");
+    const { errores } = await preparar(page, "personal_linea");
     await page.goto("/#/cuenta");
     await page.getByRole("button", { name: "Editar mis datos", exact: true }).click();
     await page.getByLabel("Nombre", { exact: true }).fill("Cambio sin guardar");
@@ -272,7 +272,7 @@ test("fallo de lectura impide sobrescribir el negocio hasta reintentar", async (
 });
 
 test("gerente no tiene acceso de edicion a Tu negocio", async ({ page }) => {
-    await preparar(page, "gerente");
+    await preparar(page, "referente");
     await page.goto("/#/negocio");
     await expect(page.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();
     await expect(page.locator(".sidebar-nav a[href='#/negocio']")).toHaveCount(0);
@@ -282,7 +282,8 @@ test("gerente no tiene acceso de edicion a Tu negocio", async ({ page }) => {
 test("admin elimina usuarios no admin y limpia la actividad paginada con confirmacion", async ({ page }) => {
     const { accionesAdmin, errores } = await preparar(page);
     await page.goto("/#/admin");
-    await expect(page.locator(".admin-user")).toHaveCount(3);
+    await expect(page.locator(".admin-user")).toHaveCount(2);
+    expect(await page.getByRole("combobox", { name: "Rol de Operador" }).locator("option").evaluateAll(opciones => opciones.map(o => o.value))).toEqual(["personal_linea", "referente", "postulante", "jefe"]);
     await expect(page.getByRole("button", { name: /^Eliminar usuario/ })).toHaveCount(1);
     const borrar = page.getByRole("button", { name: "Eliminar usuario operador@example.test", exact: true });
     page.once("dialog", dialogo => dialogo.dismiss());
@@ -290,7 +291,7 @@ test("admin elimina usuarios no admin y limpia la actividad paginada con confirm
     expect(accionesAdmin.eliminaciones).toBe(0);
     page.once("dialog", dialogo => dialogo.accept());
     await borrar.click();
-    await expect(page.locator(".admin-user")).toHaveCount(2);
+    await expect(page.locator(".admin-user")).toHaveCount(1);
     expect(accionesAdmin.eliminaciones).toBe(1);
     await expect(page.getByRole("button", { name: /^Eliminar usuario/ })).toHaveCount(0);
     const lista = page.locator(".admin-activity .activity-item");
@@ -311,15 +312,14 @@ test("admin elimina usuarios no admin y limpia la actividad paginada con confirm
     await page.screenshot({ path: test.info().outputPath("administracion.png"), fullPage: true, scale: "css" });
 });
 
-test("gerente consulta actividad paginada sin opciones de eliminar o limpiar", async ({ page }) => {
-    const { errores } = await preparar(page, "gerente");
+test("jefe no puede abrir administracion ni actividad de usuarios", async ({ page }) => {
+    const { errores } = await preparar(page, "jefe");
     await page.goto("/#/admin");
-    await expect(page.locator(".admin-user")).toHaveCount(3);
+    await expect(page.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();
+    await expect(page.locator(".admin-user")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Eliminar usuario/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Limpiar registros", exact: true })).toHaveCount(0);
-    await expect(page.locator(".admin-activity .activity-item")).toHaveCount(10);
-    await page.getByRole("button", { name: "13", exact: true }).click();
-    await expect(page.locator(".admin-activity .activity-item")).toHaveCount(5);
+    await expect(page.locator(".admin-activity .activity-item")).toHaveCount(0);
     expect(errores).toEqual([]);
 });
 
@@ -367,7 +367,7 @@ test("balance recupera el historial antiguo, conserva kg y valida cantidades", a
 });
 
 test("selecciona reportes entre paginas y compara total, departamentos y productos", async ({ page }) => {
-    const { errores } = await preparar(page, "gerente");
+    const { errores } = await preparar(page, "referente");
     await page.route("**/api/reports/compare?**", ruta => {
         const url = new URL(ruta.request().url());
         expect(url.searchParams.get("base")).toBe("0");
@@ -428,7 +428,7 @@ test("un error al comparar conserva la seleccion y permite reintentar sin mostra
 });
 
 test("operador no puede acceder a la seleccion de reportes para comparar", async ({ page }) => {
-    await preparar(page, "operador");
+    await preparar(page, "personal_linea");
     await page.goto("/#/reportes");
     await expect(page.getByRole("heading", { name: "Acceso restringido", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Comparar reportes", exact: true })).toHaveCount(0);
@@ -501,12 +501,12 @@ test("reportes permite abrir registros posteriores al numero 100", async ({ page
     expect(errores).toEqual([]);
 });
 
-test("operador no puede abrir inventario ni ranking mediante la direccion", async ({ page }) => {
-    await preparar(page, "operador");
+test("personal de linea no abre inventario pero si el historial por la direccion antigua", async ({ page }) => {
+    await preparar(page, "personal_linea");
     await page.goto("/#/inventario");
     await expect(page.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();
     await page.goto("/#/ranking");
-    await expect(page.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Historial de ventas", exact: true })).toBeVisible();
 });
 
 test("ODS con detalle y total semanal no duplica ventas y la siguiente carga reemplaza la anterior", async ({ page }) => {
@@ -599,7 +599,7 @@ test("carga Excel, muestra ranking y graficos y navega con el menu movil", async
     await page.waitForFunction(() => Boolean(window.XLSX));
     await page.locator("#archivo").setInputFiles({ name: "prueba.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: planillaPrueba() });
     await page.getByRole("button", { name: "Cargar reporte" }).click();
-    await expect(page.getByRole("heading", { name: "Ranking de productos", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ventas de productos", exact: true })).toBeVisible();
     await expect(page.locator("tbody").filter({ hasText: "PAN COTO" }).first()).toContainText("2.500");
     if (await page.locator("#menuToggle").isVisible()) await page.getByRole("button", { name: "Abrir menú", exact: true }).click();
     await page.locator(".sidebar-dropdown summary").click();
@@ -620,7 +620,7 @@ test("carga Excel, muestra ranking y graficos y navega con el menu movil", async
 });
 
 test("cargar ventas abre un reporte paginado y buscado sin archivo, conserva fechas y no vuelve a guardarlo", async ({ page }) => {
-    const { errores } = await preparar(page, "gerente");
+    const { errores } = await preparar(page, "referente");
     const fuente = { ...reportesGraficos()[0], nombreArchivo: "Reporte 100", productos: [
         { PLU: "00100", Producto: "PAN GUARDADO 1 UNI", DTO: "25", Departamento: "PANADERIA", UnidadMedida: "uni", UniKg: 7, VentaTotal: 700,
             VentasPorFecha: Object.fromEntries(["2026-11-23", "2026-11-24"].map((fecha, i) => [fecha, { fecha, etiqueta: fecha, UniKg: i ? 5 : 2, VentaTotal: i ? 500 : 200 }])) }
@@ -638,7 +638,7 @@ test("cargar ventas abre un reporte paginado y buscado sin archivo, conserva fec
     await expect(page.getByRole("combobox", { name: "Reporte guardado", exact: true }).locator("option")).toHaveCount(1);
     await page.screenshot({ path: test.info().outputPath("cargar-guardado.png"), fullPage: true, scale: "css" });
     await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Ranking de productos", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ventas de productos", exact: true })).toBeVisible();
     await expect(page.locator(".ranking-table table:not(.summary-table) tbody")).toContainText("PAN GUARDADO");
     await expect(page.locator(".ranking-table table:not(.summary-table) tbody")).toContainText("700,00");
     await page.getByLabel("Elegir fecha de ventas").selectOption("2026-11-23");
@@ -691,14 +691,69 @@ test("una apertura guardada lenta no reemplaza la nueva carga local y los roles 
     const completada = page.waitForResponse("**/api/reports/0"); liberar(); await completada;
     await navegar(page, "Cargar ventas");
     await expect(page.getByRole("button", { name: "Guardar reporte", exact: true })).toBeVisible();
-    await navegar(page, "Ranking de productos");
+    await navegar(page, "Historial de ventas");
     await expect(page.locator(".ranking-table table:not(.summary-table) tbody")).not.toContainText("NO MOSTRAR");
     expect(errores).toEqual([]);
-    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: { id: "operador", rol: "operador" } } }));
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: { id: "personal_linea", rol: "personal_linea" } } }));
     await page.goto("/#/carga"); await page.reload();
-    await expect(page.getByRole("button", { name: "Cargar reporte", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Reporte guardado", exact: true })).toHaveCount(0);
 });
+
+test("historial de linea carga solo ultimo guardado y muestra ventas por departamento sin archivo local", async ({ page }) => {
+    const { errores } = await preparar(page, "personal_linea");
+    const reporte = { _id: "104", nombreArchivo: "Ultimo reporte", productos: [
+        { PLU: "001", Producto: "PAN ULTIMO 1 UNI", DTO: "25", Departamento: "PANADERIA", UniKg: 2, VentaTotal: 900,
+            VentasPorFecha: {
+                "2026-12-01": { fecha: "2026-12-01", etiqueta: "01/12/2026", UniKg: 2, VentaTotal: 900 },
+                "2026-12-02": { fecha: "2026-12-02", etiqueta: "02/12/2026", UniKg: 0, VentaTotal: 0 }
+            } }
+    ] };
+    await page.route("**/api/reports/104", ruta => ruta.fulfill({ json: { reporte } }));
+    await page.goto("/#/historial");
+    await expect(page.getByRole("combobox", { name: "Último reporte guardado", exact: true }).locator("option")).toHaveCount(1);
+    await expect(page.getByLabel("Buscar reporte guardado")).toHaveCount(0);
+    await page.getByRole("button", { name: "Cargar reporte", exact: true }).click();
+    await expect(page.locator(".history-departments tbody")).toContainText("PANADERIA");
+    await expect(page.locator(".history-departments tbody")).toContainText("900,00");
+    await expect(page.locator(".history-active-report")).toContainText("Ultimo reporte");
+    await page.getByLabel("Elegir fecha de ventas").selectOption("2026-12-02");
+    await expect(page.getByText("No hay ventas registradas para la fecha seleccionada.", { exact: true })).toBeVisible();
+    await page.getByLabel("Elegir fecha de ventas").selectOption("2026-12-01");
+    await expect(page.locator(".history-departments tbody")).toContainText("900,00");
+    await page.locator(".history-departments").getByRole("link", { name: "Ver productos" }).click();
+    await expect(page.getByRole("heading", { name: "PANADERIA", exact: true })).toBeVisible();
+    await expect(page.locator(".dto-table")).toContainText("PAN ULTIMO");
+    await navegar(page, "Historial de ventas");
+    await page.screenshot({ path: test.info().outputPath("historial-linea.png"), fullPage: true, scale: "css" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errores).toEqual([]);
+});
+
+for (const rol of ["personal_linea", "referente", "postulante", "jefe", "admin"]) {
+    test("menu y acceso directo respetan el rol " + rol, async ({ page }) => {
+        const { errores } = await preparar(page, rol);
+        await page.goto("/#/historial");
+        const nav = page.locator(".sidebar-nav");
+        if (await page.locator("#menuToggle").isVisible()) await page.getByRole("button", { name: "Abrir menú", exact: true }).click();
+        const accesos = {
+            "Cargar ventas": rol !== "personal_linea", "Historial de ventas": true,
+            "Gráficos por departamento": rol !== "personal_linea", "Reportes guardados": rol !== "personal_linea",
+            "Balance": ["postulante", "jefe", "admin"].includes(rol), "Inventario": ["postulante", "jefe", "admin"].includes(rol),
+            "Tu negocio": ["jefe", "admin"].includes(rol), "Control de vencimientos": true, "Administrar usuarios": rol === "admin"
+        };
+        for (const [name, permitido] of Object.entries(accesos)) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(permitido ? 1 : 0);
+        if (await page.locator("#menuToggle").isVisible()) await page.keyboard.press("Escape");
+        if (["postulante", "jefe"].includes(rol)) {
+            await page.goto("/#/inventario"); await expect(page.locator(".catalog-table tbody tr")).toHaveCount(10);
+            await page.goto("/#/balance"); await expect(page.getByRole("heading", { name: "Acceso restringido" })).toHaveCount(0);
+        }
+        if (rol !== "admin") {
+            await page.goto("/#/admin"); await expect(page.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();
+        }
+        expect(errores).toEqual([]);
+    });
+}
 
 function planillaVencimientos() {
     const libro = XLSX.utils.book_new();
@@ -772,8 +827,8 @@ test("vencimientos importa lista XLS, pagina, guarda y reabre fecha sin que reim
     expect(errores).toEqual([]);
 });
 
-test("operador edita vencimientos, conserva borrador si hay conflicto y gerente consulta sin editar", async ({ page }) => {
-    const { errores, controles } = await prepararVencimientos(page, "operador", 1);
+test("personal de linea edita vencimientos y conserva borrador si hay conflicto; referente no importa lista", async ({ page }) => {
+    const { errores, controles } = await prepararVencimientos(page, "personal_linea", 1);
     await page.goto("/#/vencimientos");
     await expect(page.locator(".expiry-import")).toHaveCount(0);
     await page.getByRole("button", { name: "Editar vencimiento de 100" }).click();
@@ -790,10 +845,10 @@ test("operador edita vencimientos, conserva borrador si hay conflicto y gerente 
     await page.getByLabel("Fecha de vencimiento", { exact: true }).fill("");
     await page.getByRole("button", { name: "Guardar vencimiento" }).click();
     await expect(page.locator(".expiry-table tbody tr").first()).toContainText("Sin fecha");
-    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: { id: "gerente", rol: "gerente" } } }));
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: { id: "referente", rol: "referente" } } }));
     await page.reload();
     await expect(page.locator(".expiry-table tbody tr")).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Editar vencimiento de 100" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Editar vencimiento de 100" })).toBeVisible();
     await expect(page.locator(".expiry-import")).toHaveCount(0);
     expect(errores).toEqual([]);
 });
@@ -916,13 +971,13 @@ test("mes muestra pesos por semana o dia, filtra departamentos y no suma revisio
     expect(contexto.errores).toEqual([]);
 });
 
-test("referente conserva graficos locales sin acceso al historial guardado", async ({ page }) => {
-    const { errores } = await preparar(page, "referente");
+test("personal de linea no accede a graficos ni consulta sus datos", async ({ page }) => {
+    const { errores } = await preparar(page, "personal_linea");
     const lecturas = [];
     page.on("request", r => { if (new URL(r.url()).pathname.startsWith("/api/reports")) lecturas.push(r.url()); });
     await page.goto("/#/graficos");
     await expect(page.getByRole("button", { name: "Semanas guardadas" })).toHaveCount(0);
-    await expect(page.getByText("Cargá un archivo de ventas para ver sus importes por departamento.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Acceso restringido" })).toBeVisible();
     expect(lecturas).toEqual([]);
     expect(errores).toEqual([]);
 });
@@ -938,7 +993,7 @@ test("GitHub Pages carga desde subcarpeta sin publicar codigo interno", async ({
     await page.waitForFunction(() => Boolean(window.XLSX));
     await page.locator("#archivo").setInputFiles({ name: "prueba.ods", mimeType: "application/vnd.oasis.opendocument.spreadsheet", buffer: planillaPrueba("ods") });
     await page.getByRole("button", { name: "Cargar reporte" }).click();
-    await expect(page.getByRole("heading", { name: "Ranking de productos", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ventas de productos", exact: true })).toBeVisible();
     const privado = await request.get("/coto270/server/app.js");
     expect(privado.status()).toBe(404);
     expect(errores).toEqual([]);

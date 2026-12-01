@@ -133,7 +133,7 @@ test("las rutas de ventas exigen permiso de lectura y preceden al detalle por id
         const indice = rutas.findIndex(r => r.path === path);
         assert.ok(indice >= 0 && indice < rutas.findIndex(r => r.path === "/:id"));
         let estado;
-        rutas[indice].stack[0].handle({ usuario: { rol: "operador" } }, { status(codigo) { estado = codigo; return { json() {} }; } }, () => assert.fail("Sin permiso."));
+        rutas[indice].stack[0].handle({ usuario: { rol: "personal_linea" } }, { status(codigo) { estado = codigo; return { json() {} }; } }, () => assert.fail("Sin permiso."));
         assert.equal(estado, 403);
     }
 });

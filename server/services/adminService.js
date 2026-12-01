@@ -39,11 +39,13 @@ export async function actualizarEstadoUsuario({
     administrador,
     contexto
 }) {
+    exigirAdmin(administrador);
     if (!["aprobado", "rechazado"].includes(estado)) {
         throw crearError("Estado de usuario no valido.", 400);
     }
     const usuario = await User.findById(usuarioId);
     if (!usuario) throw crearError("Usuario no encontrado.", 404);
+    if (usuario.rol === "admin" && estado !== "aprobado") throw crearError("No se puede rechazar al único administrador.", 403);
     if (String(usuario._id) === String(administrador.id) && estado !== "aprobado") {
         throw crearError("No puede rechazar su propia cuenta.", 400);
     }
@@ -69,15 +71,20 @@ export async function actualizarRolUsuario({
     administrador,
     contexto
 }) {
+    exigirAdmin(administrador);
     if (!ROLES.includes(rol)) throw crearError("Rol no valido.", 400);
     const usuario = await User.findById(usuarioId);
     if (!usuario) throw crearError("Usuario no encontrado.", 404);
+    if (rol === "admin" && usuario.rol !== "admin") throw crearError("Solo puede existir un administrador. Asigná el rol jefe para el acceso operativo completo.", 409);
+    if (usuario.rol === "admin" && rol !== "admin") throw crearError("No se puede quitar el rol al único administrador.", 403);
     if (String(usuario._id) === String(administrador.id) && rol !== "admin") {
         throw crearError("No puede quitarse su propio rol de administrador.", 400);
     }
 
+    const anterior = usuario.rol;
     usuario.rol = rol;
     await usuario.save();
+    if (anterior !== rol) await Session.deleteMany({ usuario: usuario._id });
     await registrarActividad({
         usuario,
         tipo: "rol_actualizado",
@@ -93,8 +100,10 @@ export async function cambiarActividadUsuario({
     administrador,
     contexto
 }) {
+    exigirAdmin(administrador);
     const usuario = await User.findById(usuarioId);
     if (!usuario) throw crearError("Usuario no encontrado.", 404);
+    if (usuario.rol === "admin" && !activo) throw crearError("No se puede desactivar al único administrador.", 403);
     if (String(usuario._id) === String(administrador.id) && !activo) {
         throw crearError("No puede desactivar su propia cuenta.", 400);
     }
@@ -116,3 +125,4 @@ function crearError(mensaje, status) {
     error.status = status;
     return error;
 }
+function exigirAdmin(usuario) { if (usuario?.rol !== "admin") throw crearError("Esta acción requiere permisos de administrador.", 403); }

@@ -14,9 +14,9 @@ export const reportRoutes = Router();
 
 reportRoutes.use(requerirBaseDeDatos);
 reportRoutes.use(requerirUsuario);
-reportRoutes.get("/", requerirPermiso("reportes:ver"), obtenerReportes);
+reportRoutes.get("/", requerirPermiso("historial:ver"), obtenerReportes);
 reportRoutes.get("/compare", requerirPermiso("reportes:ver"), compararReportes);
-reportRoutes.get("/weekly-sales", requerirPermiso("reportes:ver"), ventasSemanales);
-reportRoutes.get("/monthly-sales", requerirPermiso("reportes:ver"), ventasMensuales);
-reportRoutes.get("/:id", requerirPermiso("reportes:ver"), obtenerReportePorId);
+reportRoutes.get("/weekly-sales", requerirPermiso("graficos:ver"), ventasSemanales);
+reportRoutes.get("/monthly-sales", requerirPermiso("graficos:ver"), ventasMensuales);
+reportRoutes.get("/:id", requerirPermiso("historial:ver"), obtenerReportePorId);
 reportRoutes.post("/", requerirPermiso("reportes:cargar"), crearOActualizarReporte);

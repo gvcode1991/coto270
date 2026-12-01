@@ -1,4 +1,4 @@
-import { puedeVerVencimientos, puedeGestionarVencimientos, esAdmin } from "../lib/permissions.js";
+import { puedeVerVencimientos, puedeGestionarVencimientos, puedeImportarVencimientos } from "../lib/permissions.js";
 import { listarVencimientos, guardarVencimiento } from "../lib/expiryApi.js";
 import { estadoVencimiento } from "../lib/expiry.js";
 import { Pagination } from "./Pagination.js";
@@ -44,7 +44,7 @@ export function ExpiryPage({ usuario, backendDisponible }) {
             h("button", { type: "button", className: "secondary-button", disabled: !backendDisponible || cargando || guardando || Boolean(edicion), onClick: recargar }, "Actualizar lista")),
         !backendDisponible ? h("p", { className: "auth-message error", role: "status" }, "El control de vencimientos necesita conexión con el historial. No se guardan fechas en este dispositivo.")
             : h(React.Fragment, null,
-                esAdmin(usuario) && h(ExpiryImport, { bloqueado: guardando || Boolean(edicion), onImported: texto => { setMensaje({ tipo: "success", texto }); recargar(); } }),
+                puedeImportarVencimientos(usuario) && h(ExpiryImport, { bloqueado: guardando || Boolean(edicion), onImported: texto => { setMensaje({ tipo: "success", texto }); recargar(); } }),
                 mensaje && h("p", { className: "auth-message " + mensaje.tipo, role: "status" }, mensaje.texto),
                 edicion && h("form", { className: "expiry-edit", onSubmit: guardar },
                     h("h2", null, "Vencimiento · " + edicion.PLU), h("p", null, edicion.Producto),
@@ -72,7 +72,7 @@ export function ExpiryPage({ usuario, backendDisponible }) {
                                 setEdicion(p); setFecha(p.fechaVencimiento); setMensaje(null); window.scrollTo({ top: 0, behavior: "smooth" });
                             } }, "Editar fecha"))
                         )))
-                    )) : h("p", { className: "empty-period" }, "No hay productos que coincidan. La lista del departamento 25 puede importarla un administrador."),
+                    )) : h("p", { className: "empty-period" }, "No hay productos que coincidan. La lista del departamento 25 puede importarla un administrador o jefe."),
                     h(Pagination, { totalPaginas: datos.paginacion.totalPaginas, paginaActual: datos.paginacion.pagina, disabled: cargando || Boolean(edicion), cambiarPagina: pagina => setConsulta(actual => ({ ...actual, pagina })) })
                 )
             )

@@ -12,7 +12,7 @@ export function RankingSection({ productos }) {
         h(
             "section",
             { className: "ranking-table" },
-            h("h2", null, "Ranking de productos"),
+            h("h2", null, "Ventas de productos"),
             h(SummaryTable, { productos }),
             h(ProductTable, {
                 productos,
