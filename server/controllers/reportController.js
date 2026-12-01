@@ -4,6 +4,17 @@ import {
     obtenerReporte
 } from "../services/reportService.js";
 import { compararReportesGuardados } from "../services/reportComparisonService.js";
+import { obtenerVentasSemanales, obtenerVentasMensuales } from "../services/salesChartsService.js";
+
+export async function ventasSemanales(req, res, next) {
+    try { res.json({ ventas: await obtenerVentasSemanales(req.query.reporte, req.query.base) }); }
+    catch (error) { next(error); }
+}
+
+export async function ventasMensuales(req, res, next) {
+    try { res.json({ ventas: await obtenerVentasMensuales(req.query.mes, req.query.reportes) }); }
+    catch (error) { next(error); }
+}
 
 export async function compararReportes(req, res, next) {
     try {

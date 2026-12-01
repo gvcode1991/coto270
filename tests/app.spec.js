@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import * as XLSX from "xlsx";
 import { calcularComparacion } from "../server/services/reportComparisonService.js";
+import { ventasSemanales, ventasMensuales } from "../server/services/salesChartsService.js";
 import { calcularTotalesUniKg } from "../src/lib/products.js";
 import { formatoMoneda, formatearUniKgPorTipo } from "../src/lib/formatters.js";
 
@@ -603,15 +604,125 @@ test("carga Excel, muestra ranking y graficos y navega con el menu movil", async
     await page.locator(".sidebar-subnav").getByRole("link", { name: "PANADERIA", exact: true }).click();
     await expect(page.getByRole("heading", { name: "PANADERIA", exact: true })).toBeVisible();
     await navegar(page, "Gráficos por departamento");
+    await page.getByRole("button", { name: "Archivo cargado", exact: true }).click();
     await expect(page.locator(".department-bar-row")).toHaveCount(2);
     await page.getByRole("button", { name: "Cambiar a tema oscuro" }).click();
     await expect(page.locator("body")).toHaveClass(/theme-dark/);
     await expect(page.locator("body")).toHaveCSS("color-scheme", "dark");
     await expect(page.locator(".footer-brand-name")).toHaveText("VillamayorLabs");
-    await page.getByLabel("Métrica del gráfico").selectOption("kg");
-    await expect(page.locator(".department-bar-row")).toHaveCount(1);
+    await expect(page.getByLabel("Métrica del gráfico")).toHaveCount(0);
+    await expect(page.locator(".department-bar-row")).toHaveCount(2);
+    await expect(page.locator(".department-bar-row").first()).toContainText("6.000");
     expect(errores).toEqual([]);
     await page.screenshot({ path: test.info().outputPath("graficos.png"), fullPage: true, scale: "css" });
+});
+
+function reportesGraficos() {
+    return ["2026-12-07", "2026-11-30"].map((inicio, i) => {
+        const fechas = Array.from({ length: 7 }, (_, dia) => new Date(Date.parse(inicio + "T00:00:00Z") + dia * 86400000).toISOString().slice(0, 10));
+        return { _id: String(i + 1).padStart(24, "0"), nombreArchivo: "Semana " + (i + 1), periodo: { inicio, fin: fechas.at(-1), fechas },
+            productos: [23, 28].map((dto, indice) => {
+                const importe = (i + 1) * (indice + 1) * 100;
+                return { DTO: String(dto), Departamento: indice ? "Pastas" : "Panaderia", VentaTotal: importe * 7,
+                    VentasPorFecha: Object.fromEntries(fechas.map(fecha => [fecha, { fecha, VentaTotal: importe }])) };
+            }) };
+    });
+}
+
+async function prepararGraficos(page, { duplicado = false } = {}) {
+    const contexto = await preparar(page);
+    const reportes = reportesGraficos();
+    if (duplicado) reportes.push({ ...reportes[0], _id: "000000000000000000000003", nombreArchivo: "Revision repetida" });
+    let falloSemanal = false, falloMensual = false;
+    await page.route("**/api/reports**", async ruta => {
+        const url = new URL(ruta.request().url());
+        if (url.pathname === "/api/reports") return ruta.fulfill({ json: { reportes: reportes.map(({ productos, ...r }) => r), paginacion: { pagina: 1, totalPaginas: 1 } } });
+        if (url.pathname.endsWith("weekly-sales")) {
+            if (falloSemanal) return ruta.fulfill({ status: 503, json: { mensaje: "Ventas temporalmente no disponibles." } });
+            return ruta.fulfill({ json: { ventas: ventasSemanales(reportes.find(r => r._id === url.searchParams.get("reporte")), reportes.find(r => r._id === url.searchParams.get("base"))) } });
+        }
+        if (url.pathname.endsWith("monthly-sales")) {
+            if (falloMensual) return ruta.fulfill({ status: 503, json: { mensaje: "Mes temporalmente no disponible." } });
+            const ids = url.searchParams.has("reportes") ? url.searchParams.get("reportes").split(",").filter(Boolean) : undefined;
+            return ruta.fulfill({ json: { ventas: ventasMensuales(reportes, url.searchParams.get("mes"), ids) } });
+        }
+        return ruta.fallback();
+    });
+    return { ...contexto, reportes, fallarSemana: valor => { falloSemanal = valor; }, fallarMes: valor => { falloMensual = valor; } };
+}
+
+test("graficos guardados comparan pesos sin archivo, cambian semana y recuperan errores sin importes viejos", async ({ page }) => {
+    const contexto = await prepararGraficos(page);
+    await page.goto("/#/graficos");
+    await expect(page.locator(".weekly-cash-totals")).toContainText("2.100,00");
+    await expect(page.locator(".weekly-cash-totals")).toContainText("4.200,00");
+    await expect(page.locator(".department-bar-row")).toHaveCount(2);
+    await expect(page.locator(".department-bar-fill.base")).toHaveCount(2);
+    await expect(page.getByLabel("Métrica del gráfico")).toHaveCount(0);
+    expect(await page.locator(".department-bar-fill.actual").first().evaluate(e => e.getBoundingClientRect().width)).toBeGreaterThan(20);
+    await page.screenshot({ path: test.info().outputPath("semanas-pesos-claro.png"), fullPage: true, scale: "css" });
+    await page.getByRole("combobox", { name: "Comparar con", exact: true }).selectOption("");
+    await expect(page.locator(".department-bar-fill.base")).toHaveCount(0);
+    contexto.fallarSemana(true);
+    await page.getByLabel("Semana seleccionada").selectOption(contexto.reportes[1]._id);
+    await expect(page.getByRole("alert")).toContainText("Ventas temporalmente");
+    await expect(page.locator(".weekly-cash-totals")).toHaveCount(0);
+    contexto.fallarSemana(false);
+    await page.getByRole("button", { name: "Reintentar ventas" }).click();
+    await expect(page.locator(".weekly-cash-totals")).toContainText("4.200,00");
+    await expect(page.locator(".weekly-cash-totals")).not.toContainText("2.100,00");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(contexto.errores).toEqual([]);
+});
+
+test("mes muestra pesos por semana o dia, filtra departamentos y no suma revisiones superpuestas", async ({ page }) => {
+    const contexto = await prepararGraficos(page, { duplicado: true });
+    await page.goto("/#/graficos");
+    await page.getByRole("button", { name: "Mes", exact: true }).click();
+    await expect(page.getByLabel("Mes de ventas")).toHaveValue("2026-12");
+    await expect(page.getByRole("heading", { name: "Hay reportes superpuestos" })).toBeVisible();
+    await expect(page.locator(".monthly-cash-totals")).toHaveCount(0);
+    await page.getByLabel("Revision repetida").uncheck();
+    await page.getByRole("button", { name: "Aplicar selección" }).click();
+    await expect(page.locator(".monthly-cash-totals")).toContainText("5.700,00");
+    await expect(page.locator(".monthly-cash-totals")).toContainText("13 de 31");
+    await expect(page.locator(".department-bar-row")).toHaveCount(5);
+    await expect(page.getByLabel("Advertencias mensuales")).toContainText("días sin información");
+    await page.getByRole("button", { name: "Por día", exact: true }).click();
+    await expect(page.locator(".department-bar-row")).toHaveCount(31);
+    await expect(page.locator(".department-bar-row").last()).toContainText("Sin datos");
+    await page.getByLabel("Departamento del mes").selectOption("codigo:28");
+    await expect(page.locator(".monthly-cash-totals")).toContainText("3.800,00");
+    await page.getByRole("button", { name: "Por semana", exact: true }).click();
+    await page.getByRole("button", { name: "Cambiar a tema oscuro" }).click();
+    await page.screenshot({ path: test.info().outputPath("mes-pesos-oscuro.png"), fullPage: true, scale: "css" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.locator(".monthly-sources summary").click();
+    await page.getByLabel("Semana 1").uncheck();
+    await page.getByLabel("Semana 2").uncheck();
+    await expect(page.locator(".monthly-cash-totals")).toHaveCount(0);
+    await page.getByRole("button", { name: "Aplicar selección" }).click();
+    await expect(page.locator(".monthly-cash-totals")).toContainText("Sin datos");
+    await expect(page.locator(".department-bar-row")).toHaveCount(0);
+    contexto.fallarMes(true);
+    await page.getByLabel("Mes de ventas").fill("2026-11");
+    await expect(page.getByRole("alert")).toContainText("Mes temporalmente");
+    await expect(page.locator(".monthly-cash-totals")).toHaveCount(0);
+    contexto.fallarMes(false);
+    await page.getByRole("button", { name: "Reintentar mes" }).click();
+    await expect(page.locator(".monthly-cash-totals")).toContainText("600,00");
+    expect(contexto.errores).toEqual([]);
+});
+
+test("referente conserva graficos locales sin acceso al historial guardado", async ({ page }) => {
+    const { errores } = await preparar(page, "referente");
+    const lecturas = [];
+    page.on("request", r => { if (new URL(r.url()).pathname.startsWith("/api/reports")) lecturas.push(r.url()); });
+    await page.goto("/#/graficos");
+    await expect(page.getByRole("button", { name: "Semanas guardadas" })).toHaveCount(0);
+    await expect(page.getByText("Cargá un archivo de ventas para ver sus importes por departamento.")).toBeVisible();
+    expect(lecturas).toEqual([]);
+    expect(errores).toEqual([]);
 });
 
 test("GitHub Pages carga desde subcarpeta sin publicar codigo interno", async ({ page, request }) => {

@@ -1524,6 +1524,41 @@ tr:nth-child(even) {
   margin-inline: auto;
 }
 
+.sales-charts-page { min-width: 0; }
+.sales-charts-page .page-heading h1 { font-size: 28px; }
+.sales-charts-page > .comparison-tabs { flex-wrap: wrap; }
+.sales-controls { display: flex; flex-wrap: wrap; gap: 16px; margin: 18px 0; }
+.sales-controls label { flex: 1 1 240px; display: grid; gap: 6px; min-width: 0; margin: 0; font-size: 13px; color: var(--muted); }
+.sales-controls input, .sales-controls select { width: 100%; min-width: 0; padding: 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.sales-warnings { margin: 16px 0 20px 18px; color: var(--muted); font-size: 14px; }
+.sales-warnings li + li { margin-top: 6px; }
+.monthly-sources { padding: 16px 0; border-block: 1px solid var(--line); margin: 20px 0; }
+.monthly-sources summary { cursor: pointer; font-weight: 650; }
+.monthly-sources fieldset { border: 0; min-width: 0; padding-top: 14px; }
+.monthly-source { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; margin: 0; border-bottom: 1px solid var(--line); }
+.monthly-source > input { flex: 0 0 auto; margin-top: 5px; accent-color: var(--brand); }
+.monthly-source > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.monthly-source small { color: var(--muted); font-weight: 400; }
+.monthly-sources button { width: auto; }
+.sales-conflicts { padding: 16px 0; border-left: 3px solid #b4232c; padding-left: 16px; }
+.sales-conflicts h2 { font-size: 20px; }
+.sales-conflicts ul { margin: 12px 0 0 18px; font-size: 13px; overflow-wrap: anywhere; }
+.cash-bar-chart { padding: 16px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+.cash-bar-chart .department-bar-row { min-width: 0; padding: 8px 0; grid-template-columns: minmax(160px, 230px) minmax(0, 1fr); }
+.cash-bars { display: grid; gap: 8px; min-width: 0; }
+.cash-track { position: relative; min-height: 16px; border-radius: 3px; }
+.cash-track.missing { border: 1px dashed var(--muted); background: transparent; }
+.cash-track .department-bar-fill { position: absolute; top: 0; height: 100%; border-radius: 3px; }
+.cash-track .actual { background: var(--brand); }
+.cash-track .base { background: #3978b4; }
+.cash-track .negative { background: #bd4650; }
+.cash-zero { position: absolute; left: 50%; top: 0; height: 100%; border-left: 1px solid var(--muted); }
+.cash-bar-chart .department-bar-label small { color: var(--muted); font-size: 12px; }
+@media (max-width: 768px) {
+  .cash-bar-chart .department-bar-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .sales-controls label { flex-basis: 100%; }
+}
+
 .reports-list {
   display: grid;
   gap: 12px;

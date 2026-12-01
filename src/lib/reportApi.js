@@ -46,7 +46,7 @@ export async function guardarReporteEnBackend(nombreArchivo, productos) {
 }
 
 export async function listarReportesGuardados(pagina = 1, filtros = {}) {
-    const parametros = new URLSearchParams({ pagina: String(pagina), limite: "10" });
+    const parametros = new URLSearchParams({ pagina: String(pagina), limite: String(filtros.limite || 10) });
     for (const campo of ["busqueda", "desde", "hasta"]) if (filtros[campo]) parametros.set(campo, filtros[campo]);
     const respuesta = await fetch(`${API_BASE}/reports?${parametros}`, {
         credentials: "include",
@@ -88,4 +88,36 @@ function estadoSinConexion() {
         baseDeDatos: false,
         texto: "Modo local"
     };
+}
+
+export async function listarReportesParaGraficos() {
+    const reportes = new Map();
+    let pagina = 1, totalPaginas = 1;
+    do {
+        const datos = await listarReportesGuardados(pagina, { limite: 100 });
+        if (!Number.isSafeInteger(datos.paginacion?.totalPaginas) || datos.paginacion.totalPaginas < 1 || datos.paginacion.pagina !== pagina) {
+            throw new Error("No se pudo completar la lista de reportes.");
+        }
+        datos.reportes.forEach(reporte => reportes.set(reporte._id, reporte));
+        totalPaginas = datos.paginacion.totalPaginas; pagina++;
+    } while (pagina <= totalPaginas);
+    return [...reportes.values()];
+}
+
+export function obtenerVentasSemanales(reporte, base = "") {
+    return solicitarVentas("weekly-sales", new URLSearchParams({ reporte, ...(base ? { base } : {}) }));
+}
+
+export function obtenerVentasMensuales(mes, reportes) {
+    const parametros = new URLSearchParams({ mes });
+    if (reportes !== undefined) parametros.set("reportes", reportes.join(","));
+    return solicitarVentas("monthly-sales", parametros);
+}
+
+async function solicitarVentas(ruta, parametros) {
+    const respuesta = await fetch(`${API_BASE}/reports/${ruta}?${parametros}`, { credentials: "include", headers: { Accept: "application/json" } });
+    const datos = await respuesta.json().catch(() => ({}));
+    if (!respuesta.ok) throw new Error(datos.mensaje || "No se pudieron cargar las ventas.");
+    if (!datos.ventas) throw new Error("El servidor no devolvió los datos de ventas.");
+    return datos.ventas;
 }
