@@ -58,7 +58,8 @@ export function Sidebar({ grupos, ruta, usuario, negocio, modoLocal = false, men
                     alt: "Pulso de Ventas"
                 })
             ),
-            h("strong", { className: "business-name" }, negocio.nombre)
+            h("strong", { className: "business-name" }, negocio.nombre),
+            negocio.detalle && h("small", { className: "business-details" }, negocio.detalle)
         ),
         h(
             "nav",

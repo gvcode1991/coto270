@@ -19,6 +19,7 @@ import { prepararReporteGuardado } from "./lib/savedReport.js";
 import { obtenerSesion } from "./lib/authApi.js";
 import { obtenerNegocio } from "./lib/businessApi.js";
 import { NEGOCIO_PREDETERMINADO, RUBROS } from "./lib/business.js";
+import { identidadDeCuenta } from "./lib/account.js";
 import { agruparProductosPorDto, compararProductosRanking, esGrupoTotal } from "./lib/products.js";
 import { consultarEstadoBackend, guardarReporteEnBackend, obtenerReporteGuardado } from "./lib/reportApi.js";
 import {
@@ -53,6 +54,7 @@ export function PulsoApp() {
     const [mensajeGuardado, setMensajeGuardado] = useState(null);
     const [ruta, setRuta] = useState(obtenerRutaActual);
     const [usuario, setUsuario] = useState(null);
+    const [identidadPendiente, setIdentidadPendiente] = useState(null);
     const [negocio, setNegocio] = useState({ ...NEGOCIO_PREDETERMINADO });
     const [cargandoNegocio, setCargandoNegocio] = useState(true);
     const [errorNegocio, setErrorNegocio] = useState("");
@@ -96,7 +98,8 @@ export function PulsoApp() {
         cargarNegocio();
     }, []);
 
-    useEffect(() => { document.title = `${negocio.nombre} · Pulso de Ventas`; }, [negocio.nombre]);
+    const identidad = identidadDeCuenta(usuario || identidadPendiente, negocio);
+    useEffect(() => { document.title = `${identidad.descripcion} · Pulso de Ventas`; }, [identidad.descripcion]);
 
     useEffect(() => {
         if (!menuAbierto) return;
@@ -244,7 +247,7 @@ export function PulsoApp() {
             grupos,
             ruta,
             usuario,
-            negocio,
+            negocio: { ...negocio, nombre: identidad.nombre, detalle: identidad.detalle },
             modoLocal: !estadoBackend.baseDeDatos && !usuario,
             menuAbierto,
             cerrarMenu: () => setMenuAbierto(false),
@@ -254,7 +257,7 @@ export function PulsoApp() {
             "main",
             { className: "container", id: "contenido", tabIndex: -1 },
             h("header", { className: "workspace-topbar" },
-                h("div", { className: "workspace-identity" }, h("strong", null, negocio.nombre), h("span", null, RUBROS[negocio.rubro] || "Otro")),
+                h("div", { className: "workspace-identity" }, h("strong", null, identidad.nombre), h("span", null, identidad.detalle || RUBROS[negocio.rubro] || "Otro")),
                 h(ThemeToggle, { tema, alternarTema: () => setTema(actual => (actual === "dark" ? "light" : "dark")) })
             ),
             h(VistaActual, {
@@ -277,7 +280,9 @@ export function PulsoApp() {
                 mensajeGuardado,
                 guardarReporte,
                 usuario,
-                setUsuario: siguiente => { cancelarCarga(); limpiarResultados(); setUsuario(siguiente); },
+                setUsuario: siguiente => { cancelarCarga(); limpiarResultados(); setIdentidadPendiente(null); setUsuario(siguiente); },
+                identidad,
+                registroPendiente: datos => setIdentidadPendiente(datos ? { empresa: datos.empresa, sucursal: datos.sucursal, sector: datos.sector } : null),
                 negocio,
                 setNegocio,
                 cargandoNegocio,
@@ -315,6 +320,8 @@ function VistaActual({
     guardarReporte,
     usuario,
     setUsuario,
+    identidad,
+    registroPendiente,
     negocio,
     setNegocio,
     cargandoNegocio,
@@ -326,6 +333,7 @@ function VistaActual({
             usuario,
             negocio,
             onAuthChange: setUsuario,
+            onPendingRegistration: registroPendiente,
             backendDisponible: estadoBackend.baseDeDatos,
             modoLocal: !estadoBackend.baseDeDatos
         });
@@ -395,7 +403,7 @@ function VistaActual({
         return h(
             React.Fragment,
             null,
-            h(UploadSection, { onGenerate: procesarArchivo, negocio,
+            h(UploadSection, { onGenerate: procesarArchivo, negocio: { ...negocio, nombre: identidad.descripcion },
                 puedeAbrirGuardados: estadoBackend.baseDeDatos && puedeVerReportes(usuario),
                 onLoadSaved: cargarReporteGuardado, abriendo: abriendoReporte, onSourceChange: cancelarCarga }),
             h(Mensaje, { mensaje }),
