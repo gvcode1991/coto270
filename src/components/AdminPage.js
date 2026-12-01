@@ -9,6 +9,7 @@ import {
 } from "../lib/adminApi.js";
 import { esAdmin, etiquetaRol, puedeVerUsuarios } from "../lib/permissions.js";
 import { Pagination } from "./Pagination.js";
+import { ROLES } from "../lib/roles.js";
 
 const { useEffect, useState } = React;
 const h = React.createElement;
@@ -43,7 +44,7 @@ export function AdminPage({ usuario }) {
     if (!puedeVerUsuarios(usuario)) {
         return h("section", { className: "empty-view" },
             h("h1", null, "Acceso restringido"),
-            h("p", null, "Esta seccion esta disponible para administradores y gerentes.")
+            h("p", null, "Esta sección está disponible solo para el administrador.")
         );
     }
 
@@ -96,7 +97,7 @@ export function AdminPage({ usuario }) {
                         `${item.legajo ? `Legajo ${item.legajo} · ` : ""}${etiquetaRol(item.rol)} · ${item.estado}`
                     )
                 ),
-                permiteEditar && h("div", { className: "admin-actions" },
+                permiteEditar && item.rol !== "admin" && h("div", { className: "admin-actions" },
                     item.estado !== "aprobado" && h("button", {
                         type: "button",
                         disabled: procesando,
@@ -114,10 +115,7 @@ export function AdminPage({ usuario }) {
                         "aria-label": `Rol de ${item.nombre}`,
                         onChange: event => ejecutar(() => actualizarRol(item._id, event.target.value))
                     },
-                        h("option", { value: "operador" }, "Operador"),
-                        h("option", { value: "referente" }, "Referente"),
-                        h("option", { value: "gerente" }, "Gerente"),
-                        h("option", { value: "admin" }, "Administrador")
+                        ROLES.filter(rol => rol !== "admin").map(rol => h("option", { key: rol, value: rol }, etiquetaRol(rol)))
                     ),
                     h("button", {
                         type: "button",

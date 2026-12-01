@@ -10,7 +10,7 @@ import {
     regenerarCodigoRecuperacion,
     registrarUsuario
 } from "../lib/authApi.js";
-import { etiquetaRol } from "../lib/permissions.js";
+import { etiquetaRol, puedeGuardarReportes } from "../lib/permissions.js";
 import { ProfileEditor } from "./ProfileEditor.js";
 
 const { useEffect, useState } = React;
@@ -51,7 +51,7 @@ export function AuthPage({ usuario, negocio, onAuthChange, backendDisponible, mo
 
             if (modo === "registro" && datos.requiereAprobacion) return;
             onAuthChange(datos.usuario);
-            window.location.hash = "#/carga";
+            window.location.hash = puedeGuardarReportes(datos.usuario) ? "#/carga" : "#/historial";
         } catch (error) {
             setMensaje({ tipo: "error", texto: error.message });
         } finally {

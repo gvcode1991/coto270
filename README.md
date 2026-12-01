@@ -2,7 +2,7 @@
 
 Aplicación web para analizar ventas, consultar inventario y preparar balances de un comercio desde planillas Excel/ODS. Incluye un backend opcional con Express y MongoDB y un modo local sin persistencia.
 
-La adaptación comercial añade `Tu negocio` (solo admin), con nombre y rubro guardados en MongoDB. Los datos existentes se conservan; sin configuración se mantiene la identidad `Elaborados`. **Esta etapa admite un negocio por instalación/base de datos**, no varios negocios aislados dentro de la misma base.
+La adaptación comercial añade `Tu negocio` (admin y jefe), con nombre y rubro guardados en MongoDB. Los datos existentes se conservan; sin configuración se mantiene la identidad `Elaborados`. **Esta etapa admite un negocio por instalación/base de datos**, no varios negocios aislados dentro de la misma base.
 
 El alcance, las reglas heredadas, las funciones aún pendientes y la propuesta de migración multicomercio están documentados en [Adaptación comercial](docs/adaptacion-comercios.md).
 
@@ -16,7 +16,25 @@ Pulso de Ventas es software privado y propietario. Todos los derechos estan rese
 2. Seleccionar una planilla `.xlsx`, `.xls` u `.ods`.
 3. Presionar `Cargar reporte`.
 
-Desde 5.29.0, `Cargar ventas` también permite elegir `Reporte guardado` (admin y gerente con historial conectado). Incluye búsqueda por nombre y paginación de diez registros; al abrirlo utiliza los productos, cantidades, importes y ventas diarias del snapshot, sin necesitar la planilla original, consultar inventario, recalcular precios ni sumar otra carga. Habilita rankings, departamentos y filtros de fecha de la misma manera que un archivo local. No vuelve a guardarlo ni crea duplicados. Los reportes antiguos sin detalle diario mantienen sus totales originales, sin fechas inventadas. Los fallos de lectura se informan sin mostrar resultados anteriores y las respuestas tardías se descartan al cambiar de origen o salir de la pantalla.
+Desde 5.31.0, `Historial de ventas` reemplaza la sección de ranking de productos. Permite seleccionar un reporte guardado y consultar importes por departamento, abrir sus productos y filtrar por fecha. Utiliza las cantidades, importes y ventas diarias del snapshot sin necesitar la planilla original, consultar inventario, recalcular precios, sumar otra carga ni volver a guardarlo. `#/ranking` sigue siendo un alias compatible de `#/historial`. `Cargar ventas`, disponible desde referente, conserva el análisis de archivos locales y la apertura de reportes guardados.
+
+### Roles y administrador único (5.31.0)
+
+| Rol | Acceso |
+| --- | --- |
+| Personal de línea | Vencimientos, historial de ventas y ventas por departamento; solo el último reporte guardado. |
+| Referente | Lo anterior, gráficos, reportes guardados y carga de reportes de cualquier período. |
+| Postulante | Lo anterior, balance e inventario. |
+| Jefe | Acceso operativo completo, incluida configuración del negocio e importación de vencimientos; sin administración de usuarios ni actividad global. |
+| Admin | Todo; solo puede existir uno. |
+
+`Último` significa el documento guardado más recientemente por `createdAt`, con `_id` como desempate, no el período más nuevo. Para personal de línea, el listado se limita en servidor antes de aplicar filtros y el detalle rechaza cualquier otro identificador. No puede cargar archivos locales, guardar reportes, comparar períodos ni usar gráficos mediante rutas directas. Cada rol mantiene el acceso a su propia cuenta. El modo local anónimo sin MongoDB sigue sin acceso al historial persistente.
+
+La migración de inicio conserva IDs, contraseñas, correos, ventas, balances e inventario: `operador` pasa a `personal_linea`, `gerente` a `jefe` y `referente` mantiene su nombre con los permisos nuevos. Si existen varios admins, conserva el activo/aprobado más antiguo (o el más antiguo si ninguno está activo/aprobado) y convierte los demás en jefe. No reactiva un administrador que ya estaba desactivado. Si no existe admin, recupera uno desde las cuentas existentes siguiendo ese orden. Se cierran las sesiones de cuentas cuyo rol cambia. No se eliminan usuarios.
+
+La clave interna única `administradorUnico` y su índice único `sparse` protegen los registros iniciales simultáneos. La API impide crear otro admin o degradar, rechazar, desactivar o eliminar el único existente. Si la conexión, migración o preparación de índices falla, el servidor desconecta MongoDB y no deja APIs persistentes operando con roles a medio migrar.
+
+Antes de desplegar, respaldar la base y probar la migración con una copia independiente en desarrollo. No conectar una instancia vieja y una nueva a la misma base durante la promoción. La versión anterior no reconoce todos los roles nuevos: un rollback de código requiere planificar también la restauración o reversión de roles, no solo volver al commit anterior.
 
 La pagina lee la primera hoja del archivo, detecta departamentos, separa `PLU` y `Producto`, suma `UNI/KG` y `Venta Total`, y muestra rankings con filtros, ordenamiento y paginacion. Cuando la planilla incluye fechas diarias, permite consultar la semana completa o elegir un dia especifico.
 
@@ -32,7 +50,7 @@ Desde 5.27.0, `Gráficos por departamento` muestra únicamente ventas en pesos. 
 
 La vista `Mes` permite consultar el total registrado del mes por semana (lunes a domingo) o por día y filtrar por departamento. Solo suma fechas dentro del mes, aunque una semana cruce sus límites. Los días ausentes se muestran como `Sin datos`, no como cero. Si varias revisiones cubren el mismo día y departamento, bloquea los totales hasta elegir una sola fuente en `Reportes del mes`. Reportes de departamentos distintos pueden coexistir en las mismas fechas.
 
-Los totales mensuales requieren detalle diario completo y conciliado con la venta semanal; los reportes antiguos incompatibles se excluyen y explican el motivo, sin modificarlos. Los códigos de departamento se vinculan ignorando ceros iniciales; sin código se usa el nombre normalizado y se advierte. Las vistas guardadas respetan el permiso `reportes:ver` (admin y gerente). No generan ni guardan informes nuevos en esta etapa.
+Los totales mensuales requieren detalle diario completo y conciliado con la venta semanal; los reportes antiguos incompatibles se excluyen y explican el motivo, sin modificarlos. Los códigos de departamento se vinculan ignorando ceros iniciales; sin código se usa el nombre normalizado y se advierte. Los gráficos guardados requieren `graficos:ver` (referente, postulante, jefe y admin). No generan ni guardan informes nuevos en esta etapa.
 
 El menu utiliza vistas separadas para carga, ranking, graficos y cada departamento. La navegacion funciona con los botones atras y adelante del navegador y es compatible con GitHub Pages.
 
@@ -57,11 +75,11 @@ La vista `Cuenta` permite registrar usuarios, iniciar sesion y cerrarla. Las con
 
 ### Control de vencimientos (5.30.0)
 
-La ruta `#/vencimientos` controla exclusivamente productos del departamento 25, Panadería terceros. Un administrador importa una lista Excel/ODS desde esa pantalla, elige la hoja y confirma la vista previa. Se detectan PLU y Descripción/Producto, incluso en reportes de stock con descripciones repetidas. No se usan las fechas de última venta o recepción como vencimientos. Las hojas sin departamento explícito se interpretan dentro del contexto 25 de esta pantalla; si traen departamento, se rechazan los distintos de 25. Los datos del archivo privado no están incluidos en el repositorio ni se importan automáticamente al iniciar.
+La ruta `#/vencimientos` controla exclusivamente productos del departamento 25, Panadería terceros. Un administrador o jefe importa una lista Excel/ODS desde esa pantalla, elige la hoja y confirma la vista previa. Se detectan PLU y Descripción/Producto, incluso en reportes de stock con descripciones repetidas. No se usan las fechas de última venta o recepción como vencimientos. Las hojas sin departamento explícito se interpretan dentro del contexto 25 de esta pantalla; si traen departamento, se rechazan los distintos de 25. Los datos del archivo privado no están incluidos en el repositorio ni se importan automáticamente al iniciar.
 
 Cada PLU tiene una fecha de vencimiento vigente opcional, guardada en la colección independiente `expiryproducts`. Esta primera etapa no registra lotes, cantidades ni múltiples vencimientos por producto. Reimportar solo incorpora PLU nuevos y conserva nombres y fechas existentes, sin cambiar inventario, ventas o balances. La tabla muestra diez productos por página, permite buscar por PLU/nombre y filtrar por estado. Un campo vacío significa `Sin fecha`; se pueden registrar fechas pasadas y quitar una fecha errónea. Los estados se calculan con el día de Buenos Aires: vencido, vence hoy, próximo en siete días o vigente.
 
-Admin importa y edita; referentes y operadores consultan y editan fechas; gerencia consulta sin editar. Las modificaciones guardan usuario y fecha de actualización y verifican la revisión del producto para impedir que una edición antigua sobrescriba otra. No se informa éxito si falla el guardado. Sin MongoDB no se simula persistencia ni se almacenan estas fechas en el navegador. Validar importación, índice único, guardado y reapertura en MongoDB de desarrollo antes de promover.
+Todos los roles nuevos consultan y editan fechas; solo admin y jefe importan listas. Las modificaciones guardan usuario y fecha de actualización y verifican la revisión del producto para impedir que una edición antigua sobrescriba otra. No se informa éxito si falla el guardado. Sin MongoDB no se simula persistencia ni se almacenan estas fechas en el navegador. Validar importación, índice único, guardado y reapertura en MongoDB de desarrollo antes de promover.
 
 El backend es opcional. Sin MongoDB, la carga de archivos, los rankings, los filtros y los graficos continuan funcionando normalmente.
 
@@ -108,15 +126,15 @@ Los listados de inventario, balances y reportes aceptan `pagina` y `limite` (10 
 
 - `GET /api/health`: estado del servidor y MongoDB.
 - `GET /api/expiries?pagina=1&busqueda=&estado=`: vencimientos del departamento 25, diez productos por página; requiere sesión y permiso `vencimientos:ver`.
-- `POST /api/expiries/import`: importa `{productos:[{PLU,Producto,DTO}]}` sin sobrescribir fechas; solo admin.
+- `POST /api/expiries/import`: importa `{productos:[{PLU,Producto,DTO}]}` sin sobrescribir fechas; admin y jefe.
 - `PATCH /api/expiries/:id`: guarda `{fechaVencimiento:"AAAA-MM-DD",revision:0}` (o fecha vacía para quitarla); requiere `vencimientos:gestionar`; devuelve 409 si cambió la revisión.
 - `PATCH /api/auth/me`: edita nombre, apellido, legajo y correo de la cuenta autenticada. Cambiar el correo exige contraseña actual; no modifica rol ni aprobación.
 - `GET /api/business`: identidad del negocio o valores predeterminados compatibles (lectura pública).
-- `PUT /api/business`: guarda nombre y rubro (solo admin autenticado).
-- `GET /api/reports`: listado paginado; admite `busqueda`, `desde` y `hasta` (fechas AAAA-MM-DD, solapamiento de período).
+- `PUT /api/business`: guarda nombre y rubro (admin y jefe autenticados).
+- `GET /api/reports`: listado paginado con `historial:ver`; personal de línea solo recibe el último guardado, incluso al modificar filtros o página. Admite `busqueda`, `desde` y `hasta`.
 - `GET /api/reports/compare?base=ID&comparado=ID`: compara dos snapshots guardados; exige sesión y permiso `reportes:ver`, sin escribir datos.
-- `GET /api/reports/weekly-sales?reporte=ID&base=ID`: ventas en pesos por departamento; base anterior opcional, solo lectura con permiso `reportes:ver`.
-- `GET /api/reports/monthly-sales?mes=AAAA-MM&reportes=ID,ID`: ventas diarias y semanales del mes; omitir `reportes` incluye las fuentes válidas, enviarlo vacío no incluye ninguna. Informa superposiciones sin sumarlas; solo lectura con permiso `reportes:ver`.
+- `GET /api/reports/weekly-sales?reporte=ID&base=ID`: ventas en pesos por departamento; base anterior opcional, solo lectura con permiso `graficos:ver`.
+- `GET /api/reports/monthly-sales?mes=AAAA-MM&reportes=ID,ID`: ventas diarias y semanales del mes; omitir `reportes` incluye las fuentes válidas, enviarlo vacío no incluye ninguna. Informa superposiciones sin sumarlas; solo lectura con permiso `graficos:ver`.
 - `GET /api/reports/:id`: detalle de un reporte.
 - `POST /api/reports`: guarda un reporte procesado (201), devuelve el original si es idéntico (200, `duplicado: true`) o rechaza una sobrescritura (409).
 - `POST /api/auth/register`: crea una cuenta.
@@ -132,7 +150,7 @@ Los listados de inventario, balances y reportes aceptan `pagina` y `limite` (10 
 - `POST /api/catalog/import`: importa productos desde un reporte cargado.
 - `DELETE /api/catalog/:plu`: elimina un producto del inventario.
 - `DELETE /api/admin/users/:id`: elimina una cuenta que no sea admin y sus sesiones.
-- `GET /api/admin/activity?pagina=1&limite=10`: actividad global paginada (admin y gerente).
+- `GET /api/admin/activity?pagina=1&limite=10`: actividad global paginada (solo admin).
 - `DELETE /api/admin/activity`: limpia todos los registros de actividad (solo admin).
 
 ## Estructura

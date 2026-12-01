@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { Report } from "../models/Report.js";
 import { paginar } from "../lib/pagination.js";
 import { obtenerTipoUnidad } from "../../src/lib/products.js";
+import { soloUltimoReporte } from "../../src/lib/permissions.js";
 
 export async function guardarReporte(datos, usuario) {
     const reporte = normalizarReporte(datos);
@@ -43,8 +44,13 @@ async function buscarDuplicado(reporte, hash) {
     return null;
 }
 
-export async function listarReportes(parametros = {}) {
+export async function listarReportes(parametros = {}, usuario) {
     const filtro = {};
+    if (soloUltimoReporte(usuario)) {
+        const ultimo = await ultimoReporte();
+        if (!ultimo) return { reportes: [], paginacion: { pagina: 1, limite: 10, total: 0, totalPaginas: 1 } };
+        filtro._id = ultimo._id;
+    }
     if (parametros.busqueda != null && parametros.busqueda !== "") {
         const texto = cadena(parametros.busqueda, "búsqueda", 120);
         filtro.nombreArchivo = { $regex: texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
@@ -61,10 +67,18 @@ export async function listarReportes(parametros = {}) {
     return { reportes: registros, paginacion };
 }
 
-export async function obtenerReporte(id) {
+export async function obtenerReporte(id, usuario) {
     if (!mongoose.isObjectIdOrHexString(id)) throw errorDatos("El identificador del reporte no es válido.");
+    if (soloUltimoReporte(usuario)) {
+        const ultimo = await ultimoReporte();
+        if (!ultimo || String(ultimo._id).toLowerCase() !== id.toLowerCase()) {
+            throw Object.assign(new Error("Solo podés consultar el último reporte guardado. Actualizá la selección del historial."), { status: 403 });
+        }
+    }
     return Report.findById(id).select("-huellaContenido");
 }
+
+function ultimoReporte() { return Report.findOne({}).sort({ createdAt: -1, _id: -1 }).select("_id").lean(); }
 
 export function normalizarReporte(datos) {
     if (!Array.isArray(datos?.productos) || !datos.productos.length) throw errorDatos("El reporte no contiene productos válidos.");

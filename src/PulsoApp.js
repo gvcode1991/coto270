@@ -13,6 +13,7 @@ import { Sidebar } from "./components/Sidebar.js";
 import { ThemeToggle } from "./components/ThemeToggle.js";
 import { UploadSection } from "./components/UploadSection.js";
 import { ExpiryPage } from "./components/ExpiryPage.js";
+import { SalesHistoryPage } from "./components/SalesHistoryPage.js";
 import { obtenerProductos } from "./lib/excelParser.js";
 import { prepararReporteGuardado } from "./lib/savedReport.js";
 import { obtenerSesion } from "./lib/authApi.js";
@@ -21,10 +22,12 @@ import { NEGOCIO_PREDETERMINADO, RUBROS } from "./lib/business.js";
 import { agruparProductosPorDto, compararProductosRanking, esGrupoTotal } from "./lib/products.js";
 import { consultarEstadoBackend, guardarReporteEnBackend, obtenerReporteGuardado } from "./lib/reportApi.js";
 import {
-    esAdmin,
     puedeAnalizar,
     puedeGestionarBalances,
     puedeVerReportes,
+    puedeVerHistorial,
+    puedeVerGraficos,
+    puedeGestionarInventario,
     puedeGuardarReportes
 } from "./lib/permissions.js";
 
@@ -132,8 +135,8 @@ export function PulsoApp() {
         setMensaje({ texto: "", tipo: "" });
     };
 
-    const cargarReporteGuardado = async id => {
-        if (!puedeVerReportes(usuario) || !estadoBackend.baseDeDatos) return;
+    const cargarReporteGuardado = async (id, destino = "#/historial") => {
+        if (!puedeVerHistorial(usuario) || !estadoBackend.baseDeDatos) return;
         const lectura = ++lecturaActual.current;
         limpiarResultados(); setAbriendoReporte(true);
         try {
@@ -143,7 +146,7 @@ export function PulsoApp() {
             setProductos(reporte.productos.sort(compararProductosRanking));
             setNombreArchivo(reporte.nombreArchivo);
             setReporteGuardado({ id: reporte.id, nombreArchivo: reporte.nombreArchivo });
-            window.location.hash = "#/ranking";
+            window.location.hash = destino;
         } catch (error) {
             if (lectura === lecturaActual.current) setMensaje({ texto: error.message, tipo: "error" });
         } finally { if (lectura === lecturaActual.current) setAbriendoReporte(false); }
@@ -198,7 +201,7 @@ export function PulsoApp() {
 
                 setProductos(lista);
                 setNombreArchivo(archivo.name);
-                window.location.hash = puedeAnalizar(usuario) || (!usuario && !estadoBackend.baseDeDatos) ? "#/ranking" : "#/carga";
+                window.location.hash = puedeAnalizar(usuario) || (!usuario && !estadoBackend.baseDeDatos) ? "#/historial" : "#/carga";
             } catch (error) {
                 console.error(error);
                 setMensaje({
@@ -267,6 +270,7 @@ export function PulsoApp() {
                 cancelarCarga,
                 abriendoReporte,
                 reporteGuardado,
+                nombreArchivo,
                 mensaje,
                 estadoBackend,
                 guardandoReporte,
@@ -303,6 +307,7 @@ function VistaActual({
     cancelarCarga,
     abriendoReporte,
     reporteGuardado,
+    nombreArchivo,
     mensaje,
     estadoBackend,
     guardandoReporte,
@@ -327,7 +332,7 @@ function VistaActual({
     }
 
     const modoLocal = !estadoBackend.baseDeDatos && !usuario;
-    const esVistaLocal = ["carga", "ranking", "graficos", "dto"].includes(ruta.vista);
+    const esVistaLocal = ["carga", "ranking", "historial", "graficos", "dto"].includes(ruta.vista);
     if (!usuario && !(modoLocal && esVistaLocal)) {
         return h("section", { className: "empty-view" },
             h("img", {
@@ -372,10 +377,10 @@ function VistaActual({
     if (ruta.vista === "vencimientos") return h(ExpiryPage, { usuario, backendDisponible: estadoBackend.baseDeDatos });
 
     if (ruta.vista === "inventario" || ruta.vista === "catalogo") {
-        if (!esAdmin(usuario)) {
+        if (!puedeGestionarInventario(usuario)) {
             return h("section", { className: "empty-view" },
                 h("h1", null, "Acceso restringido"),
-                h("p", null, "Inventario esta disponible solo para administradores.")
+                h("p", null, "Su rol no tiene acceso al inventario.")
             );
         }
         return h(CatalogPage, {
@@ -385,6 +390,8 @@ function VistaActual({
     }
 
     if (ruta.vista === "carga") {
+        if (!modoLocal && !puedeGuardarReportes(usuario)) return h("section", { className: "empty-view" },
+            h("h1", null, "Acceso restringido"), h("a", { href: "#/historial" }, "Ir al historial de ventas"));
         return h(
             React.Fragment,
             null,
@@ -416,8 +423,15 @@ function VistaActual({
     });
 
     if (ruta.vista === "graficos") {
+        if (!modoLocal && !puedeVerGraficos(usuario)) return h("section", { className: "empty-view" }, h("h1", null, "Acceso restringido"));
         return h(SalesChartsPage, { usuario, backendDisponible: estadoBackend.baseDeDatos, grupos, hayArchivo: productos.length > 0, herramientas });
     }
+
+    if (["ranking", "historial"].includes(ruta.vista)) return h(SalesHistoryPage, {
+        usuario, backendDisponible: estadoBackend.baseDeDatos, productos: productosVisibles, hayReporte: productos.length > 0, grupos, herramientas,
+        nombreReporte: (reporteGuardado ? "Reporte guardado: " : "Archivo local: ") + nombreArchivo,
+        cargando: abriendoReporte, cargar: cargarReporteGuardado, mensaje
+    });
 
     if (!productos.length) {
         return h(SinReporte);
@@ -451,9 +465,8 @@ function SinReporte() {
             alt: "",
             "aria-hidden": "true"
         }),
-        h("h1", null, "Primero cargue un reporte"),
-        h("p", null, "Los rankings y graficos estaran disponibles despues de procesar la venta semanal."),
-        h("a", { className: "primary-link", href: "#/carga" }, "Ir a cargar archivo")
+        h("h1", null, "Ningún reporte seleccionado"),
+        h("a", { className: "primary-link", href: "#/historial" }, "Ir al historial de ventas")
     );
 }
 
@@ -525,6 +538,7 @@ function obtenerRutaActual() {
     const vistasValidas = [
         "carga",
         "ranking",
+        "historial",
         "graficos",
         "dto",
         "balance",

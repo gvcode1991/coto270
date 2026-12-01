@@ -7,7 +7,7 @@ import { actualizarPerfil } from "../server/services/authService.js";
 import { requerirUsuario } from "../server/middleware/auth.js";
 
 const datos = { nombre: "Gabriel", apellido: "Prueba", email: "gabriel@example.test", legajo: "123" };
-const usuario = { _id: "507f1f77bcf86cd799439011", ...datos, activo: true, estado: "aprobado", rol: "operador", passwordHash: bcrypt.hashSync("ClavePrueba123!", 4) };
+const usuario = { _id: "507f1f77bcf86cd799439011", ...datos, activo: true, estado: "aprobado", rol: "personal_linea", passwordHash: bcrypt.hashSync("ClavePrueba123!", 4) };
 
 function preparar(t) {
     t.mock.method(User, "findById", async id => { assert.equal(id, usuario._id); return { ...usuario }; });
@@ -26,7 +26,7 @@ test("edita los datos propios sin aceptar ID, rol, estado ni contrasenas del for
     const resultado = await actualizarPerfil(usuario._id, { ...datos, nombre: "  Nuevo nombre  ", id: "ajeno", rol: "admin", activo: false, estado: "rechazado", passwordHash: "otro" });
     assert.equal(resultado.nombre, "Nuevo nombre");
     assert.equal(resultado.id, usuario._id);
-    assert.equal(resultado.rol, "operador");
+    assert.equal(resultado.rol, "personal_linea");
     assert.equal(resultado.activo, true);
     assert.equal(resultado.passwordHash, undefined);
     assert.deepEqual(Object.keys(escritura.mock.calls[0].arguments[1].$set).sort(), ["apellido", "email", "legajo", "nombre"]);

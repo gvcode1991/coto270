@@ -50,7 +50,7 @@ export function ReportsPage({ usuario }) {
     if (!puedeVerReportes(usuario)) {
         return h("section", { className: "empty-view" },
             h("h1", null, "Acceso restringido"),
-            h("p", null, "Los reportes guardados están disponibles para administradores y gerentes.")
+            h("p", null, "Su rol no tiene acceso a todos los reportes guardados.")
         );
     }
 

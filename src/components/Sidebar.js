@@ -1,11 +1,14 @@
 import { APP_VERSION } from "../constants.js";
 import {
-    esAdmin,
     puedeAnalizar,
     puedeGestionarBalances,
     puedeVerReportes,
     puedeVerUsuarios,
-    puedeVerVencimientos
+    puedeVerVencimientos,
+    puedeGuardarReportes,
+    puedeVerGraficos,
+    puedeGestionarInventario,
+    puedeGestionarNegocio
 } from "../lib/permissions.js";
 
 const h = React.createElement;
@@ -60,18 +63,18 @@ export function Sidebar({ grupos, ruta, usuario, negocio, modoLocal = false, men
         h(
             "nav",
             { className: "sidebar-nav", "aria-label": "Secciones" },
-            (usuario || modoLocal) && h(
+            (puedeGuardarReportes(usuario) || modoLocal) && h(
                 MenuLink,
                 { href: "#/carga", activo: ruta.vista === "carga", onClick: navegar },
                 "Cargar ventas"
             ),
             (puedeAnalizar(usuario) || modoLocal) && h(MenuLink, {
-                href: "#/ranking",
-                activo: ruta.vista === "ranking",
+                href: "#/historial",
+                activo: ruta.vista === "ranking" || ruta.vista === "historial",
                 onClick: navegar
-            }, "Ranking de productos"),
+            }, "Historial de ventas"),
             (puedeAnalizar(usuario) || modoLocal) && h(DepartmentLinks, { grupos, ruta, navegar }),
-            (puedeAnalizar(usuario) || modoLocal) && h(
+            (puedeVerGraficos(usuario) || modoLocal) && h(
                 MenuLink,
                 {
                     href: "#/graficos",
@@ -90,12 +93,12 @@ export function Sidebar({ grupos, ruta, usuario, negocio, modoLocal = false, men
                 { href: "#/balance", activo: ruta.vista === "balance", onClick: navegar },
                 "Balance"
             ),
-            esAdmin(usuario) && h(
+            puedeGestionarInventario(usuario) && h(
                 MenuLink,
                 { href: "#/inventario", activo: ruta.vista === "inventario" || ruta.vista === "catalogo", onClick: navegar },
                 "Inventario"
             ),
-            esAdmin(usuario) && h(MenuLink, { href: "#/negocio", activo: ruta.vista === "negocio", onClick: navegar }, "Tu negocio"),
+            puedeGestionarNegocio(usuario) && h(MenuLink, { href: "#/negocio", activo: ruta.vista === "negocio", onClick: navegar }, "Tu negocio"),
             puedeVerVencimientos(usuario) && h(MenuLink, { href: "#/vencimientos", activo: ruta.vista === "vencimientos", onClick: navegar }, "Control de vencimientos"),
             h(
                 MenuLink,
