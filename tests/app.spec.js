@@ -9,6 +9,10 @@ import { formatoMoneda, formatearUniKgPorTipo } from "../src/lib/formatters.js";
 import { hoyVencimientos, limiteProximo } from "../src/lib/expiry.js";
 import { APP_VERSION } from "../src/constants.js";
 
+// API fixtures must not be bypassed by WebKit's service-worker network handling.
+// PWA behaviour is tested separately against the real server in pwa.spec.js.
+test.use({ serviceWorkers: "block" });
+
 test("novedades primero en menu, marca enlazada y avisos de catorce dias paginados", async ({ page }, testInfo) => {
     const { errores } = await preparar(page, "personal_linea");
     const hoy = hoyVencimientos(), hasta = limiteProximo(hoy, 14);

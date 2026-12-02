@@ -1,4 +1,9 @@
 export const NOVEDADES = [
+    { version: "5.35.0", cambios: [
+        "Primera versión instalable de Pulso de Ventas con íconos para Android y iPhone.",
+        "Aviso sin conexión y pantalla de respaldo después de una primera visita en línea. El acceso y las operaciones siguen necesitando la API.",
+        "Caché limitada a recursos públicos del aviso; sin guardar sesiones, reportes ni operaciones pendientes."
+    ] },
     { version: "5.34.1", cambios: [
         "Nueva imagen de marca con el logo vectorial en el menú, la carga de ventas y el inicio.",
         "Pantalla de acceso renovada, paleta verde menta y estilos adaptados a ambos temas y dispositivos móviles."
