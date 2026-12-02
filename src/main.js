@@ -1,4 +1,7 @@
 import { PulsoApp } from "./PulsoApp.js";
+import { registrarPwa } from "./lib/pwa.js";
+
+registrarPwa();
 
 const root = document.getElementById("root");
 const h = React.createElement;

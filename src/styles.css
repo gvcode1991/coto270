@@ -26,6 +26,9 @@
   --shadow: none;
 }
 
+.connection-notice { padding: 12px 16px; margin-top: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; line-height: 1.5; }
+@media (max-width: 768px) { .connection-notice { margin-top: 82px; } }
+
 body.theme-dark {
   color-scheme: dark;
   --bg: #101613;

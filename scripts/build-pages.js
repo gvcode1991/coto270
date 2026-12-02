@@ -17,6 +17,9 @@ for (const [origen, nombre] of [
     await cp(path.join(raiz, "node_modules", origen), path.join(destino, "vendor", nombre));
 }
 await cp(path.join(raiz, "index.html"), path.join(destino, "index.html"));
+for (const archivo of ["manifest.webmanifest", "sw.js", "offline.html"]) {
+    await cp(path.join(raiz, archivo), path.join(destino, archivo));
+}
 await writeFile(path.join(destino, ".nojekyll"), "");
 const paquete = JSON.parse(await readFile(path.join(raiz, "package.json"), "utf8"));
 console.log(`Sitio estatico ${paquete.version} preparado en dist.`);

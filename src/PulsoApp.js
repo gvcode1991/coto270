@@ -2,6 +2,7 @@ import { Footer } from "./components/Footer.js";
 import { AuthPage } from "./components/AuthPage.js";
 import { NewsPage } from "./components/NewsPage.js";
 import { Brand } from "./components/Brand.js";
+import { ConnectionNotice } from "./components/ConnectionNotice.js";
 import { AdminPage } from "./components/AdminPage.js";
 import { BalancePage } from "./components/BalancePage.js";
 import { BusinessPage } from "./components/BusinessPage.js";
@@ -258,6 +259,7 @@ export function PulsoApp() {
         h(
             "main",
             { className: "container", id: "contenido", tabIndex: -1 },
+            h(ConnectionNotice),
             h("header", { className: "workspace-topbar" },
                 !usuario && !identidadPendiente && ruta.vista === "cuenta" ? h(Brand, { className: "workspace-brand" })
                     : h("div", { className: "workspace-identity" }, h("strong", null, identidad.nombre), h("span", null, identidad.detalle || RUBROS[negocio.rubro] || "Otro")),
