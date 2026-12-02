@@ -1,6 +1,8 @@
 import { Footer } from "./components/Footer.js";
 import { AuthPage } from "./components/AuthPage.js";
 import { NewsPage } from "./components/NewsPage.js";
+import { Brand } from "./components/Brand.js";
+import { ConnectionNotice } from "./components/ConnectionNotice.js";
 import { AdminPage } from "./components/AdminPage.js";
 import { BalancePage } from "./components/BalancePage.js";
 import { BusinessPage } from "./components/BusinessPage.js";
@@ -257,8 +259,10 @@ export function PulsoApp() {
         h(
             "main",
             { className: "container", id: "contenido", tabIndex: -1 },
+            h(ConnectionNotice),
             h("header", { className: "workspace-topbar" },
-                h("div", { className: "workspace-identity" }, h("strong", null, identidad.nombre), h("span", null, identidad.detalle || RUBROS[negocio.rubro] || "Otro")),
+                !usuario && !identidadPendiente && ruta.vista === "cuenta" ? h(Brand, { className: "workspace-brand" })
+                    : h("div", { className: "workspace-identity" }, h("strong", null, identidad.nombre), h("span", null, identidad.detalle || RUBROS[negocio.rubro] || "Otro")),
                 h(ThemeToggle, { tema, alternarTema: () => setTema(actual => (actual === "dark" ? "light" : "dark")) })
             ),
             h(VistaActual, {
@@ -348,7 +352,7 @@ function VistaActual({
     if (!usuario && !(modoLocal && esVistaLocal)) {
         return h("section", { className: "empty-view" },
             h("img", {
-                src: "assets/images/pulso-de-ventas-icon.png",
+                src: "assets/images/pulso-de-ventas-mark.svg",
                 alt: "",
                 "aria-hidden": "true"
             }),
@@ -473,7 +477,7 @@ function SinReporte() {
         "section",
         { className: "empty-view" },
         h("img", {
-            src: "assets/images/pulso-de-ventas-icon.png",
+            src: "assets/images/pulso-de-ventas-mark.svg",
             alt: "",
             "aria-hidden": "true"
         }),

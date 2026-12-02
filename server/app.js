@@ -31,13 +31,20 @@ export function crearApp({ clientOrigin = "" } = {}) {
         );
     }
     app.use(express.json({ limit: "25mb" }));
+    for (const archivo of ["manifest.webmanifest", "sw.js", "offline.html"]) {
+        app.get("/" + archivo, (req, res, next) => {
+            res.set("Cache-Control", "no-cache, max-age=0, must-revalidate");
+            if (archivo === "manifest.webmanifest") res.type("application/manifest+json");
+            res.sendFile(path.join(raizProyecto, archivo), error => { if (error) next(error); });
+        });
+    }
     app.use(cargarUsuario);
 
     app.get("/api/health", (req, res) => {
         const baseDeDatos = obtenerEstadoBaseDeDatos();
         res.json({
             servicio: "Pulso de Ventas API",
-            version: "5.34.0",
+            version: "5.35.0",
             estado: "activo",
             baseDeDatos
         });

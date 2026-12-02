@@ -50,7 +50,12 @@ try {
     );
     verificar(home.status === 200, "La aplicacion web no fue servida.");
     verificar(homeBody.includes('id="root"'), "No se encontro la aplicacion React.");
-    verificar(homeBody.includes("v=5.34.0"), "No se encontro la version 5.34.0.");
+    verificar(homeBody.includes("v=5.35.0"), "No se encontro la version 5.35.0.");
+    const manifest = await (await fetch(`${baseUrl}/manifest.webmanifest`)).json();
+    verificar(new URL(manifest.start_url, baseUrl + "/manifest.webmanifest").href === baseUrl + "/#/cuenta", "El inicio PWA debe abrir cuenta.");
+    verificar(manifest.scope === "./" && manifest.display === "standalone", "El alcance y modo PWA no son correctos.");
+    const worker = await fetch(`${baseUrl}/sw.js`);
+    verificar(worker.headers.get("cache-control")?.includes("no-cache"), "El worker debe revalidarse en cada despliegue.");
     const vencimientosSinBase = await fetch(`${baseUrl}/api/expiries`);
     verificar(vencimientosSinBase.status === 503, "Vencimientos no debe simular persistencia sin MongoDB.");
     verificar((await fetch(`${baseUrl}/api/expiries/upcoming`)).status === 503, "Los avisos no deben simular datos sin MongoDB.");
@@ -70,6 +75,15 @@ try {
     verificar(inicioConCookie.status === 200, "Una sesion anterior no debe bloquear el modo local sin MongoDB.");
 
     const recursosPublicos = [
+        ["/manifest.webmanifest", "application/manifest+json"],
+        ["/sw.js", "javascript"],
+        ["/offline.html", "text/html"],
+        ["/assets/pwa/offline.css", "text/css"],
+        ["/assets/pwa/offline.js", "javascript"],
+        ["/assets/pwa/icon-192.png", "image/png"],
+        ["/assets/pwa/icon-512.png", "image/png"],
+        ["/assets/pwa/icon-maskable-512.png", "image/png"],
+        ["/assets/pwa/apple-touch-icon.png", "image/png"],
         ["/index.html", "text/html"],
         ["/src/main.js", "javascript"],
         ["/src/components/BalancePage.js", "javascript"],
@@ -78,6 +92,7 @@ try {
         ["/src/lib/roles.js", "javascript"],
         ["/src/styles.css", "text/css"],
         ["/assets/images/pulso-de-ventas-icon.png", "image/png"],
+        ["/assets/images/pulso-de-ventas-mark.svg", "image/svg+xml"],
         ["/vendor/react.production.min.js", "javascript"],
         ["/vendor/react-dom.production.min.js", "javascript"],
         ["/vendor/xlsx.full.min.js", "javascript"]

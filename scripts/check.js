@@ -4,6 +4,9 @@ import { spawnSync } from "node:child_process";
 
 const carpetas = ["src", "server", "scripts", "tests"];
 let huboErrores = false;
+for (const archivo of ["sw.js", "assets/pwa/offline.js"]) {
+    if (spawnSync(process.execPath, ["--check", archivo], { stdio: "inherit" }).status !== 0) huboErrores = true;
+}
 
 for (const carpeta of carpetas) {
     for (const archivo of await obtenerJavascript(carpeta)) {

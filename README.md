@@ -228,6 +228,32 @@ Los importes pueden venir como numero, con signo `$`, con separadores argentinos
 
 ## Notas
 
+### PWA inicial (5.35.0)
+
+- `manifest.webmanifest`: nombre Pulso de Ventas, modo standalone e inicio `./#/cuenta`. Las rutas relativas admiten Render en la raiz y GitHub Pages bajo `/coto270/`.
+- `assets/pwa/`: iconos PNG de 192 y 512 px, variante maskable opaca de 512 px y apple-touch-icon de 180 px. Se generan desde el nuevo logo `assets/images/pulso-de-ventas-mark.svg` con `npm run icons:pwa` (requiere las dependencias de desarrollo y Chromium de Playwright; no se ejecuta en Render).
+- `sw.js`: almacena exclusivamente nueve archivos publicos del aviso sin conexion, solicitados sin credenciales. No guarda el HTML principal, modulos React, datos, respuestas API, sesiones ni operaciones pendientes. API, escrituras, autorizacion, otros dominios y rutas desconocidas no se interceptan.
+- El primer acceso debe ser en linea y completar la instalacion del worker. Despues, recargar o abrir la app sin red muestra `offline.html`. Si la app ya esta abierta se muestra un aviso de conectividad; el backend sigue siendo necesario. Una respuesta HTTP de error no se disfraza como falta de conexion.
+- `src/lib/pwa.js` registra el worker solo en un contexto seguro (HTTPS o localhost), despues de cargar la pagina. Si falla el registro la web sigue funcionando. El worker se revisa al abrir y volver a la app, sin recargar formularios automaticamente.
+- En cada version se debe actualizar tambien `VERSION` de `sw.js`; `npm test` verifica la coincidencia. El worker nuevo se activa y limpia solo sus caches anteriores. `sw.js` se sirve con revalidacion; el HTML y los modulos de la app siempre vienen de la red, por lo que no quedan fijados por esta cache.
+- Express sirve explicitamente `/manifest.webmanifest`, `/sw.js` y `/offline.html`; `build:pages` copia esos mismos archivos a `dist/`. No se modifican Render, MongoDB ni las reglas de negocio.
+
+Pruebas locales: `npm test`, `npm run test:server`, `npm run check`, `npm run build:pages` y `npm run test:ui`. `npm run test:pwa` ejecuta solo las verificaciones de seguridad y configuracion de la PWA. Las pruebas de navegador verifican raiz/subcarpeta, criterios de instalabilidad Chromium, aviso en pagina, carga sin red, API sin interceptar y recuperacion al reconectar. Los tests no conectan a MongoDB ni envian escrituras reales a produccion.
+
+Las pantallas con respuestas API simuladas (`tests/app.spec.js`) bloquean workers para que WebKit no omita los mocks. Las verificaciones PWA (`tests/pwa.spec.js`) los habilitan explicitamente y usan la red del servidor local real, sin mocks de API.
+
+Instalacion manual, una vez aprobado y publicado en un entorno HTTPS de pruebas:
+
+1. Android: abrir `/#/cuenta` en Chrome, menu de tres puntos, **Agregar a la pantalla principal / Instalar aplicacion** y confirmar. Abrir desde el icono y comprobar que no aparece la barra habitual del navegador.
+2. iPhone: abrir esa misma direccion en Safari, **Compartir > Agregar a la pantalla de inicio** y confirmar; activar **Abrir como app web** si esa version de iOS ofrece la opcion.
+3. Con la app visitada en linea, cerrarla, activar modo avion y volver a abrirla: debe mostrar **Sin conexion**. Reconectar y pulsar **Volver a intentar** para recuperar el acceso.
+
+Pendiente en dispositivos reales: instalacion del icono y recorte maskable, modo standalone y barra de estado, persistencia de sesion en la app instalada, funcionamiento de registro/recuperacion con una cuenta de prueba, conservacion/eviccion de cache por el sistema y actualizacion entre dos despliegues del entorno dev. Chromium automatizado valida criterios tecnicos, no instala una app en un telefono real; WebKit automatizado no sustituye a Safari instalado en iPhone.
+
+### Identidad visual (5.34.1)
+
+El acceso usa el diseno visual de referencia adaptado a los formularios reales, sin incorporar el script de demostracion. El logo vectorial se sirve localmente desde `assets/images/pulso-de-ventas-mark.svg`. La paleta admite tema claro y oscuro, conserva la preferencia guardada y la animacion respeta la opcion de movimiento reducido del dispositivo.
+
 ### Novedades (5.34.0)
 
 La primera opcion del menu y el logo llevan a `#/novedades`. El historial de versiones se mantiene en `src/data/releases.js`; cada cambio de version debe incluir su lista de novedades. Es publico y no requiere una sesion.

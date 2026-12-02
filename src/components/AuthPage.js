@@ -114,14 +114,15 @@ export function AuthPage({ usuario, negocio, onAuthChange, onPendingRegistration
 
     return h(
         "section",
-        { className: "auth-page" },
+        { className: `auth-page auth-access auth-access-${modo}` },
         h(
             "div",
             { className: "auth-brand" },
-            h("a", { href: "#/novedades", "aria-label": "Ir a novedades" },
-                h("img", { src: "assets/images/pulso-de-ventas-logo.png", alt: "Pulso de Ventas" })),
-            h("p", null, `Ventas, inventario y balances de ${modo === "registro" ? identidadDeCuenta(formulario, negocio).descripcion : negocio.nombre}.`)
+            h("div", { className: "auth-brand-title", "aria-hidden": "true" }, "Pulso", h("span", null, "de Ventas")),
+            h("p", null, `Ventas, inventario y balances de ${modo === "registro" ? identidadDeCuenta(formulario, negocio).descripcion : negocio.nombre} en un solo lugar.`),
+            h(PulseArtwork)
         ),
+        h("div", { className: "auth-access-panel" },
         h("p", { className: "page-eyebrow" }, modo === "recuperar" ? "Recuperacion" : "Acceso"),
         h("h1", null, tituloModo(modo)),
         modoLocal && h("a", { href: "#/carga", className: "primary-link" }, "Analizar archivo local"),
@@ -199,6 +200,15 @@ export function AuthPage({ usuario, negocio, onAuthChange, onPendingRegistration
             ),
             codigo && h(CodigoSeguro, { codigo }),
             mensaje && h("p", { className: `auth-message ${mensaje.tipo}`, role: "status" }, mensaje.texto)
+        ))
+    );
+}
+
+function PulseArtwork() {
+    return h("div", { className: "auth-pulse", "aria-hidden": "true" },
+        h("svg", { viewBox: "0 0 600 190", preserveAspectRatio: "none", fill: "none" },
+            h("path", { className: "auth-pulse-trace", d: "M0 133H122l43-28 35 14 48-60 42 78 54-50 38 13 48-44h77l40-22h39", pathLength: 1, stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round", vectorEffect: "non-scaling-stroke" }),
+            h("circle", { cx: 586, cy: 34, r: 6, fill: "currentColor" })
         )
     );
 }

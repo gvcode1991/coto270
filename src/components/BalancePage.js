@@ -88,7 +88,7 @@ export function BalancePage({ backendDisponible, usuario }) {
             "section",
             { className: "empty-view" },
             h("img", {
-                src: "assets/images/pulso-de-ventas-icon.png",
+                src: "assets/images/pulso-de-ventas-mark.svg",
                 alt: "",
                 "aria-hidden": "true"
             }),
