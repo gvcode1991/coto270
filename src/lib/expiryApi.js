@@ -1,4 +1,7 @@
 const API_BASE = typeof window !== "undefined" && window.PULSO_API_URL ? window.PULSO_API_URL : "/api";
+export function listarProximosVencimientos(pagina = 1) {
+    return solicitar("/upcoming?" + new URLSearchParams({ pagina }));
+}
 export function listarVencimientos({ pagina, busqueda, estado }) {
     return solicitar("?" + new URLSearchParams({ pagina, busqueda, estado }));
 }

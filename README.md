@@ -228,4 +228,12 @@ Los importes pueden venir como numero, con signo `$`, con separadores argentinos
 
 ## Notas
 
+### Novedades (5.34.0)
+
+La primera opcion del menu y el logo llevan a `#/novedades`. El historial de versiones se mantiene en `src/data/releases.js`; cada cambio de version debe incluir su lista de novedades. Es publico y no requiere una sesion.
+
+Los usuarios con permiso de lectura de vencimientos ven ademas los productos guardados del departamento 25 que vencen entre hoy y dentro de 14 dias, ambos extremos incluidos, segun el calendario de Buenos Aires. Los vencidos, sin fecha o posteriores quedan fuera. La consulta protegida `GET /api/expiries/upcoming` muestra diez productos por pagina, ordenados por fecha. El filtro de siete dias de Control de vencimientos no cambia.
+
+"Pedir oferta" es una sugerencia: no envia solicitudes, no modifica precios ni productos. Se puede actualizar la consulta desde la seccion. Si falta conexion se informa el problema, sin presentar un listado vacio como si fuera un resultado real.
+
 La lectura de planillas usa SheetJS servido por la propia app desde `/vendor`, para evitar dependencias externas durante la carga inicial. Si la libreria no esta disponible, se mostrara un mensaje indicando que no pudo cargarse.

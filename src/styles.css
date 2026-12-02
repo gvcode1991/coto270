@@ -2058,6 +2058,21 @@ body.theme-dark :is(.auth-message.success, .balance-message.success, .storage-me
   }
 }
 
+.news-page > .page-eyebrow { margin: 8px 0 24px; }
+.news-expiries, .news-releases { padding: 24px 0; border-top: 1px solid var(--line); }
+.news-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.news-section-heading h2, .news-releases h2 { font-size: 20px; color: var(--ink); }
+.news-expiries p { margin: 12px 0; }
+.news-section-heading button { width: auto; padding: 8px 14px; }
+.news-table-wrap { max-width: 100%; overflow-x: auto; }
+.news-table-wrap table { min-width: 680px; }
+.news-table-wrap td:nth-child(2) { overflow-wrap: anywhere; min-width: 180px; }
+.news-table-wrap td:not(:nth-child(2)) { white-space: nowrap; }
+.news-release { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.news-release summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.news-release ul { margin: 12px 0 0; padding-left: 24px; }
+.news-release li + li { margin-top: 6px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

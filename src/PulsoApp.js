@@ -1,5 +1,6 @@
 import { Footer } from "./components/Footer.js";
 import { AuthPage } from "./components/AuthPage.js";
+import { NewsPage } from "./components/NewsPage.js";
 import { AdminPage } from "./components/AdminPage.js";
 import { BalancePage } from "./components/BalancePage.js";
 import { BusinessPage } from "./components/BusinessPage.js";
@@ -339,6 +340,9 @@ function VistaActual({
         });
     }
 
+    if (ruta.vista === "novedades") {
+        return h(NewsPage, { usuario, backendDisponible: estadoBackend.baseDeDatos });
+    }
     const modoLocal = !estadoBackend.baseDeDatos && !usuario;
     const esVistaLocal = ["carga", "ranking", "historial", "graficos", "dto"].includes(ruta.vista);
     if (!usuario && !(modoLocal && esVistaLocal)) {
@@ -544,6 +548,7 @@ function obtenerRutaActual() {
     const partes = window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
     const vista = partes[0] || "cuenta";
     const vistasValidas = [
+        "novedades",
         "carga",
         "ranking",
         "historial",
