@@ -43,7 +43,7 @@ test("novedades publicas sin consultar vencimientos privados y logo de acceso na
     await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: null } }));
     await page.route("**/api/expiries/**", ruta => { consultas++; return ruta.fulfill({ status: 401, json: {} }); });
     await page.goto("/#/cuenta");
-    await page.locator(".auth-brand a").click();
+    await page.locator(".workspace-brand").click();
     await expect(page).toHaveURL(/#\/novedades$/);
     await expect(page.getByRole("heading", { name: "Actualizaciones de la aplicación" })).toBeVisible();
     await expect(page.getByText("Iniciá sesión para consultar los próximos vencimientos.", { exact: false })).toBeVisible();
@@ -183,6 +183,35 @@ async function preparar(page, rol = "admin") {
     return { guardados, errores, accionesAdmin };
 }
 
+test("acceso renovado conserva registro y recuperacion, logo nitido y ambos temas sin desbordar", async ({ page }, testInfo) => {
+    const { errores } = await preparar(page);
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: null } }));
+    await page.addInitScript(() => localStorage.setItem("pulsoTema", "dark"));
+    await page.goto("/#/cuenta");
+    await expect(page.locator(".auth-access-panel form")).toBeVisible();
+    for (const selector of [".workspace-brand img", ".sidebar-brand-logo"]) {
+        await expect(page.locator(selector)).toHaveAttribute("src", "assets/images/pulso-de-ventas-mark.svg");
+        await expect.poll(() => page.locator(selector).evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+    }
+    await expect(page.locator("body")).toHaveClass(/theme-dark/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("acceso-oscuro.png"), fullPage: true });
+    await page.getByRole("button", { name: "Cambiar a tema claro", exact: true }).click();
+    await expect(page.locator("body")).not.toHaveClass(/theme-dark/);
+    await page.screenshot({ path: testInfo.outputPath("acceso-claro.png"), fullPage: true });
+    await completarRegistro(page);
+    await expect(page.getByLabel("Empresa", { exact: true })).toHaveValue("Mercado del Centro");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("registro-renovado.png"), fullPage: true });
+    await page.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await page.getByRole("button", { name: "Olvidé mi contraseña", exact: true }).click();
+    await expect(page.getByLabel("Nueva contraseña", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enviar codigo al correo", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Codigo de recuperacion", { exact: true })).toBeVisible();
+    await expect(page.getByText("Formulario de demostración.", { exact: false })).toHaveCount(0);
+    expect(errores).toEqual([]);
+});
+
 async function navegar(page, vista) {
     const movil = await page.locator("#menuToggle").isVisible();
     if (movil) await page.getByRole("button", { name: "Abrir menú", exact: true }).click();
@@ -321,7 +350,7 @@ test("cerrar sesion tras registrarse no deja visibles codigo ni datos de la cuen
     await expect(page.locator(".recovery-code code")).toHaveCount(0);
     await expect(page.getByLabel("Correo", { exact: true })).toHaveValue("");
     await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
-    await expect(page.locator(".workspace-identity")).not.toContainText("Mercado del Centro");
+    await expect(page.locator(".workspace-topbar")).not.toContainText("Mercado del Centro");
 });
 
 test("registro fallido conserva campos y no presenta una cuenta como creada", async ({ page }) => {
