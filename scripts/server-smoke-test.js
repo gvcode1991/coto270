@@ -50,9 +50,10 @@ try {
     );
     verificar(home.status === 200, "La aplicacion web no fue servida.");
     verificar(homeBody.includes('id="root"'), "No se encontro la aplicacion React.");
-    verificar(homeBody.includes("v=5.33.0"), "No se encontro la version 5.33.0.");
+    verificar(homeBody.includes("v=5.34.0"), "No se encontro la version 5.34.0.");
     const vencimientosSinBase = await fetch(`${baseUrl}/api/expiries`);
     verificar(vencimientosSinBase.status === 503, "Vencimientos no debe simular persistencia sin MongoDB.");
+    verificar((await fetch(`${baseUrl}/api/expiries/upcoming`)).status === 503, "Los avisos no deben simular datos sin MongoDB.");
     for (const ruta of ["weekly-sales", "monthly-sales"]) {
         const respuesta = await fetch(`${baseUrl}/api/reports/${ruta}`);
         verificar(respuesta.status === 503, "Los graficos guardados deben quedar protegidos sin MongoDB.");

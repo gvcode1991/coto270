@@ -118,7 +118,8 @@ export function AuthPage({ usuario, negocio, onAuthChange, onPendingRegistration
         h(
             "div",
             { className: "auth-brand" },
-            h("img", { src: "assets/images/pulso-de-ventas-logo.png", alt: "Pulso de Ventas" }),
+            h("a", { href: "#/novedades", "aria-label": "Ir a novedades" },
+                h("img", { src: "assets/images/pulso-de-ventas-logo.png", alt: "Pulso de Ventas" })),
             h("p", null, `Ventas, inventario y balances de ${modo === "registro" ? identidadDeCuenta(formulario, negocio).descripcion : negocio.nombre}.`)
         ),
         h("p", { className: "page-eyebrow" }, modo === "recuperar" ? "Recuperacion" : "Acceso"),

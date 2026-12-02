@@ -7,6 +7,81 @@ import { ventasSemanales, ventasMensuales } from "../server/services/salesCharts
 import { calcularTotalesUniKg } from "../src/lib/products.js";
 import { formatoMoneda, formatearUniKgPorTipo } from "../src/lib/formatters.js";
 import { hoyVencimientos, limiteProximo } from "../src/lib/expiry.js";
+import { APP_VERSION } from "../src/constants.js";
+
+test("novedades primero en menu, marca enlazada y avisos de catorce dias paginados", async ({ page }, testInfo) => {
+    const { errores } = await preparar(page, "personal_linea");
+    const hoy = hoyVencimientos(), hasta = limiteProximo(hoy, 14);
+    const productos = Array.from({ length: 12 }, (_, i) => ({ _id: String(i), PLU: String(100 + i), Producto: `Aviso ${i}`, fechaVencimiento: i ? hasta : hoy }));
+    await page.route("**/api/expiries/upcoming?*", ruta => {
+        const pagina = Number(new URL(ruta.request().url()).searchParams.get("pagina"));
+        return ruta.fulfill({ json: { productos: productos.slice((pagina - 1) * 10, pagina * 10), hoy, hasta, paginacion: { pagina, limite: 10, total: 12, totalPaginas: 2 } } });
+    });
+    await page.goto("/#/cuenta");
+    if (await page.locator("#menuToggle").isVisible()) await page.locator("#menuToggle").click();
+    await expect(page.locator(".sidebar-nav > a").first()).toHaveText("Novedades");
+    await page.locator(".sidebar-brand-link").click();
+    await expect(page).toHaveURL(/#\/novedades$/);
+    await expect(page.getByRole("heading", { name: "Novedades", exact: true })).toBeVisible();
+    const tabla = page.getByRole("region", { name: "Productos próximos a vencer" });
+    await expect(tabla.locator("tbody tr")).toHaveCount(10);
+    await expect(tabla.getByText("Vence hoy", { exact: true })).toBeVisible();
+    await expect(tabla.getByText("Pedir oferta", { exact: true })).toHaveCount(10);
+    await expect(page.getByText(`Versión ${APP_VERSION} · Actual`)).toBeVisible();
+    await expect(page.getByText("Versión 5.33.0", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("novedades.png"), fullPage: true });
+    await page.getByRole("button", { name: "Siguiente", exact: true }).click();
+    await expect(tabla.locator("tbody tr")).toHaveCount(2);
+    await expect(tabla.getByText("Aviso 11", { exact: true })).toBeVisible();
+    expect(errores).toEqual([]);
+});
+
+test("novedades publicas sin consultar vencimientos privados y logo de acceso navega", async ({ page }) => {
+    const { errores } = await preparar(page);
+    let consultas = 0;
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: null } }));
+    await page.route("**/api/expiries/**", ruta => { consultas++; return ruta.fulfill({ status: 401, json: {} }); });
+    await page.goto("/#/cuenta");
+    await page.locator(".auth-brand a").click();
+    await expect(page).toHaveURL(/#\/novedades$/);
+    await expect(page.getByRole("heading", { name: "Actualizaciones de la aplicación" })).toBeVisible();
+    await expect(page.getByText("Iniciá sesión para consultar los próximos vencimientos.", { exact: false })).toBeVisible();
+    await expect(page.locator(".news-expiries")).toHaveCount(0);
+    expect(consultas).toBe(0);
+    expect(errores).toEqual([]);
+});
+
+test("novedades diferencia errores de lista vacia y permite actualizar", async ({ page }) => {
+    const { errores } = await preparar(page);
+    let fallo = true;
+    await page.route("**/api/expiries/upcoming?*", ruta => ruta.fulfill(fallo
+        ? { status: 503, json: { mensaje: "No se pudieron consultar las fechas." } }
+        : { json: { productos: [], hoy: hoyVencimientos(), hasta: limiteProximo(hoyVencimientos(), 14), paginacion: { pagina: 1, limite: 10, total: 0, totalPaginas: 1 } } }));
+    await page.goto("/#/novedades");
+    await expect(page.getByRole("alert")).toHaveText("No se pudieron consultar las fechas.");
+    await expect(page.getByText("No hay productos con vencimiento", { exact: false })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Actualizaciones de la aplicación" })).toBeVisible();
+    fallo = false;
+    await page.getByRole("button", { name: "Actualizar", exact: true }).click();
+    await expect(page.getByText("No hay productos con vencimiento entre hoy y los próximos 14 días.")).toBeVisible();
+    expect(errores).toEqual([]);
+});
+
+test("novedades sin base no muestra falsos totales y respeta tema oscuro", async ({ page }, testInfo) => {
+    const { errores } = await preparar(page);
+    let consultas = 0;
+    await page.route("**/api/health", ruta => ruta.fulfill({ json: { estado: "activo", baseDeDatos: "desconectado" } }));
+    await page.route("**/api/expiries/**", ruta => { consultas++; return ruta.fulfill({ status: 503, json: {} }); });
+    await page.addInitScript(() => localStorage.setItem("pulsoTema", "dark"));
+    await page.goto("/#/novedades");
+    await expect(page.getByText("La conexión no está disponible.", { exact: false })).toBeVisible();
+    await expect(page.locator("body")).toHaveClass(/theme-dark/);
+    await expect(page.getByRole("button", { name: "Actualizar", exact: true })).toBeDisabled();
+    expect(consultas).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath("novedades-sin-conexion.png"), fullPage: true });
+    expect(errores).toEqual([]);
+});
 
 function comparacionPrueba() {
     const crear = (inicio, id, actual) => {

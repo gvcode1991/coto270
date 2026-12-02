@@ -15,7 +15,17 @@ export function hoyVencimientos(ahora = new Date()) {
     return campo("year") + "-" + campo("month") + "-" + campo("day");
 }
 
-export function limiteProximo(hoy) { return new Date(Date.parse(hoy + "T00:00:00Z") + 7 * 86400000).toISOString().slice(0, 10); }
+export function limiteProximo(hoy, dias = 7) {
+    validarFechaVencimiento(hoy);
+    if (!hoy || !Number.isSafeInteger(dias) || dias < 0 || dias > 365) throw new Error("El plazo no es válido.");
+    return new Date(Date.parse(hoy + "T00:00:00Z") + dias * 86400000).toISOString().slice(0, 10);
+}
+export function diasParaVencer(fecha, hoy) {
+    validarFechaVencimiento(fecha);
+    validarFechaVencimiento(hoy);
+    if (!fecha || !hoy) return null;
+    return Math.round((Date.parse(fecha + "T00:00:00Z") - Date.parse(hoy + "T00:00:00Z")) / 86400000);
+}
 export function estadoVencimiento(fecha, hoy) {
     if (!fecha) return "Sin fecha";
     if (fecha < hoy) return "Vencido";

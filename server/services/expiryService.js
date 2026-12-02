@@ -43,5 +43,14 @@ export async function guardarVencimiento(id, datos, usuario) {
     return producto;
 }
 
+export async function listarProximosVencimientos(parametros = {}) {
+    const hoy = hoyVencimientos(), hasta = limiteProximo(hoy, 14);
+    const { registros, paginacion } = await paginar(ExpiryProduct,
+        { DTO: "25", fechaVencimiento: { $gte: hoy, $lte: hasta } },
+        { pagina: parametros.pagina, limite: 10 },
+        { orden: { fechaVencimiento: 1, Producto: 1, _id: 1 }, seleccion: "PLU Producto DTO fechaVencimiento" });
+    return { productos: registros, paginacion, hoy, hasta };
+}
+
 function validar(accion) { try { return accion(); } catch (error) { throw fallo(error.message, 400); } }
 function fallo(mensaje, status) { return Object.assign(new Error(mensaje), { status }); }

@@ -1,4 +1,8 @@
-import { importarListaVencimientos, listarVencimientos, guardarVencimiento } from "../services/expiryService.js";
+import { importarListaVencimientos, listarVencimientos, guardarVencimiento, listarProximosVencimientos } from "../services/expiryService.js";
+
+export async function listarProximos(req, res, next) {
+    try { res.json(await listarProximosVencimientos(req.query)); } catch (error) { next(error); }
+}
 
 export async function listar(req, res, next) {
     try { res.json(await listarVencimientos(req.query)); } catch (error) { next(error); }
