@@ -48,8 +48,8 @@ export function Sidebar({ grupos, ruta, usuario, negocio, modoLocal = false, men
                 "a",
                 {
                     className: "sidebar-brand-link",
-                    href: "#/cuenta",
-                    "aria-label": "Ir al inicio",
+                    href: "#/novedades",
+                    "aria-label": "Ir a novedades",
                     onClick: navegar
                 },
                 h("img", {
@@ -64,6 +64,7 @@ export function Sidebar({ grupos, ruta, usuario, negocio, modoLocal = false, men
         h(
             "nav",
             { className: "sidebar-nav", "aria-label": "Secciones" },
+            h(MenuLink, { href: "#/novedades", activo: ruta.vista === "novedades", onClick: navegar }, "Novedades"),
             (puedeGuardarReportes(usuario) || modoLocal) && h(
                 MenuLink,
                 { href: "#/carga", activo: ruta.vista === "carga", onClick: navegar },
