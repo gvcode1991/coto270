@@ -1,4 +1,5 @@
 import { actualizarPerfil } from "../lib/authApi.js";
+import { WorkFields } from "./WorkFields.js";
 
 const { useState } = React;
 const h = React.createElement;
@@ -6,7 +7,8 @@ const h = React.createElement;
 export function ProfileEditor({ usuario, onSave, onCancel }) {
     const [datos, setDatos] = useState(() => ({
         nombre: usuario.nombre || "", apellido: usuario.apellido || "",
-        email: usuario.email || "", legajo: usuario.legajo || "", passwordActual: ""
+        email: usuario.email || "", legajo: usuario.legajo || "", empresa: usuario.empresa || "",
+        sucursal: usuario.sucursal || "", sector: usuario.sector || "", passwordActual: ""
     }));
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState("");
@@ -34,7 +36,7 @@ export function ProfileEditor({ usuario, onSave, onCancel }) {
             h("legend", { className: "sr-only" }, "Datos personales"),
             h(Campo, { label: "Nombre", value: datos.nombre, minLength: 2, maxLength: 80, autoComplete: "given-name", cambiar: valor => cambiar("nombre", valor) }),
             h(Campo, { label: "Apellido", value: datos.apellido, minLength: 2, maxLength: 80, autoComplete: "family-name", cambiar: valor => cambiar("apellido", valor) }),
-            h(Campo, { label: "Legajo (opcional)", value: datos.legajo, maxLength: 20, required: false, cambiar: valor => cambiar("legajo", valor) }),
+            h(WorkFields, { datos, cambiar }),
             h(Campo, { label: "Correo", type: "email", value: datos.email, maxLength: 254, autoComplete: "email", cambiar: valor => cambiar("email", valor) }),
             cambiaCorreo && h(Campo, { label: "Contraseña actual para cambiar el correo", type: "password", value: datos.passwordActual, autoComplete: "current-password", cambiar: valor => cambiar("passwordActual", valor) }),
             h("div", { className: "profile-actions" },

@@ -20,6 +20,12 @@ Desde 5.31.0, `Historial de ventas` reemplaza la sección de ranking de producto
 
 ### Roles y administrador único (5.31.0)
 
+Desde 5.33.0, el registro requiere empresa, sucursal, sector y legajo, además de nombre, apellido y correo. Las contraseñas nuevas, tanto en registro como en recuperación, deben tener al menos ocho caracteres, una mayúscula y un número; los requisitos se muestran junto al campo y se validan también en servidor. El inicio de sesión sigue admitiendo las contraseñas válidas anteriores, sin exigir cambiarlas por esta actualización.
+
+Tras crear la cuenta se abre `Mi cuenta`. Si necesita aprobación, muestra un resumen de los datos enviados y su código de recuperación, sin crear sesión ni consultar información protegida. La primera cuenta administradora conserva su sesión inicial y también abre Mi cuenta. Las cuentas aprobadas pueden editar empresa, sucursal, sector y legajo desde `Editar mis datos`. Los datos antiguos no se inventan ni se completan mediante una migración; los campos faltantes no impiden iniciar sesión.
+
+Empresa, sucursal y sector personalizados aparecen en el encabezado, menú lateral, título de la pestaña y descripción de carga. La identidad de una cuenta pendiente solo se mantiene en memoria para su confirmación, sin otorgar permisos. Al cerrar sesión se vuelve a la identidad general. Estos campos son datos del perfil: no modifican el negocio compartido, los roles ni el aislamiento de reportes. La aplicación sigue admitiendo un único negocio/base por instalación; poner otra empresa en un perfil no crea un negocio independiente ni habilita acceso adicional.
+
 | Rol | Acceso |
 | --- | --- |
 | Personal de línea | Vencimientos, historial de ventas y ventas por departamento; solo el reporte guardado con período más cercano a hoy. |
@@ -130,7 +136,7 @@ Los listados de inventario, balances y reportes aceptan `pagina` y `limite` (10 
 - `GET /api/expiries?pagina=1&busqueda=&estado=`: vencimientos del departamento 25, diez productos por página; requiere sesión y permiso `vencimientos:ver`.
 - `POST /api/expiries/import`: importa `{productos:[{PLU,Producto,DTO}]}` sin sobrescribir fechas; admin y jefe.
 - `PATCH /api/expiries/:id`: guarda `{fechaVencimiento:"AAAA-MM-DD",revision:0}` (o fecha vacía para quitarla); requiere `vencimientos:gestionar`; devuelve 409 si cambió la revisión.
-- `PATCH /api/auth/me`: edita nombre, apellido, legajo y correo de la cuenta autenticada. Cambiar el correo exige contraseña actual; no modifica rol ni aprobación.
+- `PATCH /api/auth/me`: edita nombre, apellido, empresa, sucursal, sector, legajo y correo de la cuenta autenticada. Cambiar el correo exige contraseña actual; no modifica rol ni aprobación. Los clientes anteriores que omiten los nuevos campos no los borran.
 - `GET /api/business`: identidad del negocio o valores predeterminados compatibles (lectura pública).
 - `PUT /api/business`: guarda nombre y rubro (admin y jefe autenticados).
 - `GET /api/reports`: listado paginado con `historial:ver`; personal de línea solo recibe el período más cercano a hoy, incluso al modificar filtros o página. Admite `busqueda`, `desde` y `hasta`.

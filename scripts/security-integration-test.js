@@ -36,6 +36,7 @@ try {
         apellido: "Prueba",
         email: "admin@pulso.test",
         legajo: "1",
+        empresa: "Empresa prueba", sucursal: "Centro", sector: "Ventas",
         password: "Segura123!"
     }, contexto);
     verificar(admin.usuario.rol === "admin", "El primer usuario no fue administrador.");
@@ -49,6 +50,7 @@ try {
         apellido: "Prueba",
         email: "usuario@pulso.test",
         legajo: "2",
+        empresa: "Empresa prueba", sucursal: "Centro", sector: "Ventas",
         password: "Segura123!"
     }, contexto);
     verificar(pendiente.requiereAprobacion, "El segundo usuario no quedo pendiente.");
