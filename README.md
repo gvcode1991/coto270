@@ -228,6 +228,10 @@ Los importes pueden venir como numero, con signo `$`, con separadores argentinos
 
 ## Notas
 
+### Identidad visual (5.34.1)
+
+El acceso usa el diseno visual de referencia adaptado a los formularios reales, sin incorporar el script de demostracion. El logo vectorial se sirve localmente desde `assets/images/pulso-de-ventas-mark.svg`. La paleta admite tema claro y oscuro, conserva la preferencia guardada y la animacion respeta la opcion de movimiento reducido del dispositivo.
+
 ### Novedades (5.34.0)
 
 La primera opcion del menu y el logo llevan a `#/novedades`. El historial de versiones se mantiene en `src/data/releases.js`; cada cambio de version debe incluir su lista de novedades. Es publico y no requiere una sesion.

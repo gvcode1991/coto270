@@ -1,4 +1,8 @@
 export const NOVEDADES = [
+    { version: "5.34.1", cambios: [
+        "Nueva imagen de marca con el logo vectorial en el menú, la carga de ventas y el inicio.",
+        "Pantalla de acceso renovada, paleta verde menta y estilos adaptados a ambos temas y dispositivos móviles."
+    ] },
     { version: "5.34.0", cambios: [
         "Nueva sección Novedades al comienzo del menú y al pulsar la marca.",
         "Historial de versiones y mejoras de la aplicación.",

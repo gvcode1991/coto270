@@ -15,7 +15,7 @@ export function UploadSection({ onGenerate, negocio, puedeAbrirGuardados, onLoad
             { className: "app-hero" },
             h("img", {
                 className: "app-hero-logo",
-                src: "assets/images/pulso-de-ventas-logo.png",
+                src: "assets/images/pulso-de-ventas-mark.svg",
                 alt: "Pulso de Ventas"
             }),
             h("div", null,

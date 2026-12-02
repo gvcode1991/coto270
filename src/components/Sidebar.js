@@ -35,7 +35,7 @@ export function Sidebar({ grupos, ruta, usuario, negocio, modoLocal = false, men
                 onClick: alternarMenu
             },
             h("img", {
-                src: "assets/images/pulso-de-ventas-icon.png",
+                src: "assets/images/pulso-de-ventas-mark.svg",
                 alt: "",
                 "aria-hidden": "true"
             }),
@@ -54,9 +54,10 @@ export function Sidebar({ grupos, ruta, usuario, negocio, modoLocal = false, men
                 },
                 h("img", {
                     className: "sidebar-brand-logo",
-                    src: "assets/images/pulso-de-ventas-logo.png",
+                    src: "assets/images/pulso-de-ventas-mark.svg",
                     alt: "Pulso de Ventas"
-                })
+                }),
+                h("span", { className: "sidebar-brand-name", "aria-hidden": "true" }, "Pulso de Ventas")
             ),
             h("strong", { className: "business-name" }, negocio.nombre),
             negocio.detalle && h("small", { className: "business-details" }, negocio.detalle)

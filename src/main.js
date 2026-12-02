@@ -35,7 +35,7 @@ class AppErrorBoundary extends React.Component {
                 "section",
                 { className: "empty-view app-error-fallback" },
                 h("img", {
-                    src: "assets/images/pulso-de-ventas-icon.png",
+                    src: "assets/images/pulso-de-ventas-mark.svg",
                     alt: "",
                     "aria-hidden": "true"
                 }),
@@ -60,7 +60,7 @@ function mostrarError(error) {
     const detalle = error && error.message ? error.message : String(error || "Error desconocido");
     root.innerHTML = `
         <section class="empty-view app-error-fallback">
-            <img src="assets/images/pulso-de-ventas-icon.png" alt="" aria-hidden="true" />
+            <img src="assets/images/pulso-de-ventas-mark.svg" alt="" aria-hidden="true" />
             <h1>No se pudo abrir Pulso de Ventas</h1>
             <p>Actualice la pagina. Si el problema sigue, envie este detalle: ${escaparHtml(detalle)}</p>
         </section>
