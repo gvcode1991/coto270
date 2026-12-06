@@ -1,4 +1,8 @@
 export const NOVEDADES = [
+    { version: "5.35.1", cambios: [
+        "Novedades muestra inicialmente solo la última actualización.",
+        "Botón Ver anteriores con historial paginado de hasta cinco versiones por página."
+    ] },
     { version: "5.35.0", cambios: [
         "Primera versión instalable de Pulso de Ventas con íconos para Android y iPhone.",
         "Aviso sin conexión y pantalla de respaldo después de una primera visita en línea. El acceso y las operaciones siguen necesitando la API.",

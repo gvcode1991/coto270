@@ -8,6 +8,7 @@ import { calcularTotalesUniKg } from "../src/lib/products.js";
 import { formatoMoneda, formatearUniKgPorTipo } from "../src/lib/formatters.js";
 import { hoyVencimientos, limiteProximo } from "../src/lib/expiry.js";
 import { APP_VERSION } from "../src/constants.js";
+import { NOVEDADES } from "../src/data/releases.js";
 
 // API fixtures must not be bypassed by WebKit's service-worker network handling.
 // PWA behaviour is tested separately against the real server in pwa.spec.js.
@@ -32,12 +33,53 @@ test("novedades primero en menu, marca enlazada y avisos de catorce dias paginad
     await expect(tabla.getByText("Vence hoy", { exact: true })).toBeVisible();
     await expect(tabla.getByText("Pedir oferta", { exact: true })).toHaveCount(10);
     await expect(page.getByText(`Versión ${APP_VERSION} · Actual`)).toBeVisible();
-    await expect(page.getByText("Versión 5.33.0", { exact: true })).toBeVisible();
+    await expect(page.getByText("Versión 5.33.0", { exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("novedades.png"), fullPage: true });
     await page.getByRole("button", { name: "Siguiente", exact: true }).click();
     await expect(tabla.locator("tbody tr")).toHaveCount(2);
     await expect(tabla.getByText("Aviso 11", { exact: true })).toBeVisible();
+    expect(errores).toEqual([]);
+});
+
+test("novedades muestra solo la actual y pagina anteriores de cinco sin mezclar versiones", async ({ page }, testInfo) => {
+    const { errores } = await preparar(page);
+    await page.route("**/api/auth/me", ruta => ruta.fulfill({ json: { usuario: null } }));
+    await page.goto("/#/novedades");
+    const versiones = page.locator(".news-releases");
+    await expect(versiones.locator(".news-release")).toHaveCount(1);
+    await expect(versiones.locator(".news-release")).toHaveAttribute("open", "");
+    const boton = versiones.getByRole("button", { name: "Ver anteriores", exact: true });
+    await expect(boton).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#news-history")).toHaveCount(0);
+    await boton.click();
+    const historial = page.getByRole("region", { name: "Actualizaciones anteriores", exact: true });
+    const registros = NOVEDADES.slice(1);
+    const paginas = Math.ceil(registros.length / 5);
+    const vistas = [];
+    for (let pagina = 1; pagina <= paginas; pagina++) {
+        const esperadas = registros.slice((pagina - 1) * 5, pagina * 5).map(r => `Versión ${r.version}`);
+        await expect(historial.locator(".news-release")).toHaveCount(esperadas.length);
+        await expect(historial.locator("summary")).toHaveText(esperadas);
+        await expect(historial.getByRole("status")).toContainText(`Página ${pagina} de ${paginas}`);
+        vistas.push(...await historial.locator("summary").allTextContents());
+        if (pagina === 1) {
+            await expect(historial.getByRole("button", { name: "Anterior", exact: true })).toBeDisabled();
+            await historial.locator("summary").first().click();
+            await expect(historial.locator(".news-release ul").first()).toBeVisible();
+            await page.screenshot({ path: testInfo.outputPath("novedades-historial.png"), fullPage: true });
+        }
+        if (pagina < paginas) await historial.getByRole("button", { name: "Siguiente", exact: true }).click();
+    }
+    expect(vistas).toEqual(registros.map(r => `Versión ${r.version}`));
+    await expect(historial.getByRole("button", { name: "Siguiente", exact: true })).toBeDisabled();
+    await expect(versiones.locator(":scope > .news-release summary")).toHaveText(`Versión ${APP_VERSION} · Actual`);
+    await versiones.getByRole("button", { name: "Ocultar anteriores", exact: true }).click();
+    await expect(historial).toHaveCount(0);
+    await expect(versiones.locator(".news-release")).toHaveCount(1);
+    await boton.click();
+    await expect(historial.locator("summary")).toHaveText(registros.slice(0, 5).map(r => `Versión ${r.version}`));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errores).toEqual([]);
 });
 
