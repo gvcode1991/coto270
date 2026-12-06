@@ -50,7 +50,7 @@ try {
     );
     verificar(home.status === 200, "La aplicacion web no fue servida.");
     verificar(homeBody.includes('id="root"'), "No se encontro la aplicacion React.");
-    verificar(homeBody.includes("v=5.35.0"), "No se encontro la version 5.35.0.");
+    verificar(homeBody.includes("v=5.35.1"), "No se encontro la version 5.35.1.");
     const manifest = await (await fetch(`${baseUrl}/manifest.webmanifest`)).json();
     verificar(new URL(manifest.start_url, baseUrl + "/manifest.webmanifest").href === baseUrl + "/#/cuenta", "El inicio PWA debe abrir cuenta.");
     verificar(manifest.scope === "./" && manifest.display === "standalone", "El alcance y modo PWA no son correctos.");
