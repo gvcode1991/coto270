@@ -1,4 +1,4 @@
-const VERSION = "5.35.0";
+const VERSION = "5.35.1";
 const BASE = new URL(self.registration.scope);
 const PREFIX = "pulso-public-" + encodeURIComponent(BASE.pathname) + "-";
 const CACHE = PREFIX + VERSION;

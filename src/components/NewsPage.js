@@ -16,13 +16,36 @@ export function NewsPage({ usuario, backendDisponible }) {
         puedeVerVencimientos(usuario)
             ? h(ExpiryNotices, { key: usuario.id || usuario._id, backendDisponible })
             : h("p", null, "Iniciá sesión para consultar los próximos vencimientos. ", h("a", { href: "#/cuenta" }, "Iniciar sesión")),
-        h("section", { className: "news-releases", "aria-labelledby": "news-versions" },
-            h("h2", { id: "news-versions" }, "Actualizaciones de la aplicación"),
-            NOVEDADES.map((release, indice) => h("details", { key: release.version, className: "news-release", open: indice === 0 || undefined },
-                h("summary", null, `Versión ${release.version}${indice === 0 ? " · Actual" : ""}`),
-                h("ul", null, release.cambios.map(cambio => h("li", { key: cambio }, cambio)))
-            ))
+        h(ReleaseHistory)
+    );
+}
+
+function ReleaseHistory() {
+    const [mostrarAnteriores, setMostrarAnteriores] = useState(false);
+    const [pagina, setPagina] = useState(1);
+    const anteriores = NOVEDADES.slice(1);
+    const totalPaginas = Math.ceil(anteriores.length / 5);
+    return h("section", { className: "news-releases", "aria-labelledby": "news-versions" },
+        h("h2", { id: "news-versions" }, "Actualizaciones de la aplicación"),
+        h(ReleaseNotes, { release: NOVEDADES[0], actual: true }),
+        anteriores.length > 0 && h("button", {
+            type: "button", className: "secondary-button news-history-toggle",
+            "aria-expanded": mostrarAnteriores, "aria-controls": "news-history",
+            onClick: () => { setMostrarAnteriores(valor => !valor); setPagina(1); }
+        }, mostrarAnteriores ? "Ocultar anteriores" : "Ver anteriores"),
+        mostrarAnteriores && h("section", { id: "news-history", className: "news-history", "aria-labelledby": "news-history-title" },
+            h("h3", { id: "news-history-title" }, "Actualizaciones anteriores"),
+            anteriores.slice((pagina - 1) * 5, pagina * 5).map(release => h(ReleaseNotes, { key: release.version, release })),
+            h("p", { className: "field-hint", role: "status" }, `Página ${pagina} de ${totalPaginas} · ${anteriores.length} actualizaciones anteriores`),
+            h(Pagination, { totalPaginas, paginaActual: pagina, cambiarPagina: setPagina })
         )
+    );
+}
+
+function ReleaseNotes({ release, actual = false }) {
+    return h("details", { className: "news-release", open: actual || undefined },
+        h("summary", null, `Versión ${release.version}${actual ? " · Actual" : ""}`),
+        h("ul", null, release.cambios.map(cambio => h("li", { key: cambio }, cambio)))
     );
 }
 
